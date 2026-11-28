@@ -134,8 +134,18 @@ function updatePinch(): void {
   pinch.lastMid = mid;
 }
 
+function isZoomControl(event: Event): boolean {
+  return !!(event.target as Element | null)?.closest('.province-map-zoom');
+}
+
 function onPointerDown(event: PointerEvent): void {
-  if (event.button !== 0 || (event.target as Element).closest('.province-map-zoom')) return;
+  if (isZoomControl(event)) {
+    // A previous pinch/drag sets suppressClick; the capture handler must not
+    // swallow the first tap on the zoom buttons.
+    suppressClick = false;
+    return;
+  }
+  if (event.button !== 0) return;
   // Hover is a mouse affordance only; long-pressing a province on touch must
   // not pop the station-count readout.
   if (event.pointerType !== 'mouse') hovered.value = undefined;
@@ -149,6 +159,7 @@ function onPointerDown(event: PointerEvent): void {
 }
 
 function onPointerMove(event: PointerEvent): void {
+  if (isZoomControl(event)) return;
   if (pointers.has(event.pointerId)) pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   if (pointers.size >= 2) {
     updatePinch();
@@ -171,6 +182,9 @@ function onPointerMove(event: PointerEvent): void {
 }
 
 function onPointerUp(event: PointerEvent): void {
+  // Button pointer events bubble here too; do not treat them as a map drag or
+  // leave suppressClick set for the click that follows.
+  if (isZoomControl(event)) return;
   pointers.delete(event.pointerId);
   const target = event.currentTarget as HTMLElement;
   if (target.hasPointerCapture(event.pointerId)) target.releasePointerCapture(event.pointerId);
@@ -188,6 +202,7 @@ function onPointerUp(event: PointerEvent): void {
 }
 
 function onPointerCancel(event: PointerEvent): void {
+  if (isZoomControl(event)) return;
   pointers.delete(event.pointerId);
   const target = event.currentTarget as HTMLElement;
   if (target.hasPointerCapture(event.pointerId)) target.releasePointerCapture(event.pointerId);
@@ -204,6 +219,12 @@ function onPointerCancel(event: PointerEvent): void {
 }
 
 function onClickCapture(event: MouseEvent): void {
+  // Never suppress clicks on the floating zoom controls; they are not map
+  // content and must work after a pan/pinch gesture on touch screens.
+  if (isZoomControl(event)) {
+    suppressClick = false;
+    return;
+  }
   if (!suppressClick) return;
   event.stopPropagation();
   event.preventDefault();
@@ -229,13 +250,32 @@ const items = computed<ProvinceMapItem[]>(() => {
 });
 const hoveredItem = computed(() => items.value.find(item => item.adcode === hovered.value));
 
-function labelInView(item: ProvinceMapItem): boolean {
-  // Only draw labels whose whole text box stays inside the visible viewBox;
-  // this avoids half-cut province names at the edges of a zoomed map.
-  const halfWidth = 20;
-  const halfHeight = 12;
-  return item.lx - halfWidth >= view.value.x && item.lx + halfWidth <= view.value.x + view.value.w
-    && item.ly - halfHeight >= view.value.y && item.ly + halfHeight <= view.value.y + view.value.h;
+function labelPadding(item: ProvinceMapItem): { x: number; y: number } {
+  const font = 20 / zoom.value;
+  return {
+    x: Math.max(2, (item.shortName.length * font) / 2 + 3 / zoom.value),
+    y: Math.max(2, font * 0.65 + 2 / zoom.value),
+  };
+}
+
+function labelPosition(item: ProvinceMapItem): { x: number; y: number } {
+  // Keep the text inside the viewport instead of hiding it when a province's
+  // anchor is close to the edge. The text shifts slightly inward; leader
+  // lines follow the shifted position.
+  const pad = labelPadding(item);
+  return {
+    x: clamp(item.lx, view.value.x + pad.x, view.value.x + view.value.w - pad.x),
+    y: clamp(item.ly, view.value.y + pad.y, view.value.y + view.value.h - pad.y),
+  };
+}
+
+function labelVisible(item: ProvinceMapItem): boolean {
+  // Only anchors outside the current view are hidden. Labels whose anchors
+  // are visible are clamped above, so zooming never makes a visible province
+  // lose its name merely because the text box reached the edge.
+  const pad = 2 / zoom.value;
+  return item.lx >= view.value.x - pad && item.lx <= view.value.x + view.value.w + pad
+    && item.ly >= view.value.y - pad && item.ly <= view.value.y + view.value.h + pad;
 }
 
 function choose(item: ProvinceMapItem): void {
@@ -289,19 +329,28 @@ function onKeydown(event: KeyboardEvent, item: ProvinceMapItem): void {
           @keydown="onKeydown($event, item)"
         />
       </g>
+      <!-- Paint the hovered province above every base path so shared borders
+           are not covered by the neighbour that happens to be later in DOM. -->
+      <path
+        v-if="hoveredItem?.selectable"
+        class="province-hover-outline"
+        :d="hoveredItem.d"
+        fill-rule="evenodd"
+        aria-hidden="true"
+      />
       <g class="province-map-labels">
         <g
           v-for="item in items"
-          v-show="labelInView(item)"
+          v-show="labelVisible(item)"
           :key="`label-${item.adcode}`"
           class="province-label"
           :class="{ disabled: !item.selectable, selected: item.info?.province === selected }"
           @click="choose(item)"
           @pointerenter="enter(item, $event)"
         >
-          <line v-if="item.leader" :x1="item.cx" :y1="item.cy" :x2="item.lx" :y2="item.ly" />
+          <line v-if="item.leader" :x1="item.cx" :y1="item.cy" :x2="labelPosition(item).x" :y2="labelPosition(item).y" />
           <circle v-if="item.leader" :cx="item.cx" :cy="item.cy" :r="2.6 / zoom" />
-          <text :x="item.lx" :y="item.ly" :style="{ fontSize: `${20 / zoom}px`, strokeWidth: `${3 / zoom}px` }">{{ item.shortName }}</text>
+          <text :x="labelPosition(item).x" :y="labelPosition(item).y" :style="{ fontSize: `${20 / zoom}px`, strokeWidth: `${3 / zoom}px` }">{{ item.shortName }}</text>
         </g>
       </g>
     </svg>
@@ -326,9 +375,10 @@ function onKeydown(event: KeyboardEvent, item: ProvinceMapItem): void {
 .province-map-svg { display: block; width: 100%; height: 100%; }
 .province-map-svg path { fill: #232d24; stroke: #66735f; stroke-width: 1; vector-effect: non-scaling-stroke; cursor: pointer; outline: none; transition: fill .14s, stroke .14s; }
 .province-map-svg path.disabled { fill: #171c18; stroke: #3a4338; cursor: not-allowed; }
-.province-map-svg path.selectable:hover, .province-map-svg path.hovered { fill: #34472d; stroke: #d8ff62; }
+.province-map-svg path.selectable:hover, .province-map-svg path.selectable.hovered { fill: #34472d; stroke: #d8ff62; }
 .province-map-svg path.selected { fill: rgba(216, 255, 98, .16); stroke: #d8ff62; }
 .province-map-svg path:focus-visible { stroke: #d8ff62; stroke-width: 2; }
+.province-map-svg path.province-hover-outline { fill: #34472d; stroke: #d8ff62; stroke-width: 1.5; pointer-events: none; }
 .province-label { pointer-events: none; }
 .province-label text { fill: #e2eade; stroke: #0c120d; stroke-width: 3; paint-order: stroke; font-size: 20px; font-weight: 500; text-anchor: middle; dominant-baseline: middle; pointer-events: auto; cursor: pointer; }
 .province-label.disabled text { fill: #5f695c; cursor: not-allowed; }
@@ -338,7 +388,7 @@ function onKeydown(event: KeyboardEvent, item: ProvinceMapItem): void {
 .province-map-readout { position: absolute; top: 10px; left: 10px; max-width: calc(100% - 60px); margin: 0; padding: 5px 9px; color: #dbe5d5; background: rgba(8, 14, 9, .86); border: 1px solid rgba(255,255,255,.13); font-size: 10px; line-height: 1.4; pointer-events: none; }
 .province-map-readout strong { margin-right: 8px; color: #f0f6ea; font-weight: 500; }
 .province-map-readout .unavailable { color: #8a9586; }
-.province-map-zoom { position: absolute; top: 50%; right: 8px; display: flex; flex-direction: column; border: 1px solid rgba(255,255,255,.16); background: rgba(8, 14, 9, .86); backdrop-filter: blur(8px); transform: translateY(-50%); }
+.province-map-zoom { position: absolute; top: 10px; right: 8px; display: flex; flex-direction: column; border: 1px solid rgba(255,255,255,.16); background: rgba(8, 14, 9, .86); backdrop-filter: blur(8px); }
 .province-map-zoom button { width: 32px; height: 30px; border: 0; border-bottom: 1px solid rgba(255,255,255,.1); color: #dbe5d5; background: transparent; font-size: 15px; line-height: 1; }
 .province-map-zoom button:last-child { border-bottom: 0; font-size: 13px; }
 .province-map-zoom button:not(:disabled):hover { color: #111710; background: var(--accent); }
@@ -346,7 +396,7 @@ function onKeydown(event: KeyboardEvent, item: ProvinceMapItem): void {
 @media (max-width: 620px) {
   .province-label text { font-size: 22px; }
   .province-map-readout { right: 7px; bottom: 7px; font-size: 9px; }
-  .province-map-zoom { top: 50%; right: 6px; }
+  .province-map-zoom { top: 8px; right: 6px; }
   .province-map-zoom button { width: 30px; height: 28px; }
 }
 </style>
