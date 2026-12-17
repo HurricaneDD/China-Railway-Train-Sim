@@ -1,5 +1,7 @@
-import { DEFAULT_SETTINGS, type GameSettings } from '../config';
-import { isMapTileId } from '../map/basemap';
+import { DEFAULT_SETTINGS, isRailwayDataSource, SETTINGS_VERSION, type GameSettings } from '../config';
+import { isDialogMapTileId, isMapTileId } from '../map/basemap';
+import { isThemeMode } from './theme';
+import { normalizeTimeOptions } from './time';
 import type { GameSave } from '../types';
 
 const DB_NAME = 'china-railway-train-sim';
@@ -97,10 +99,32 @@ export function loadSettings(): GameSettings {
     if (!stored || typeof stored !== 'object') return { ...DEFAULT_SETTINGS };
     const values = stored as Partial<GameSettings>;
     // Older settings have no mapTiles field and must start on the new AMap default.
+    // 旧设置同样没有 theme 字段，按“跟随系统”处理；未知值也回落到默认。
+    // 旧设置没有 settingsVersion：时间升级为默认同步现实时钟并开启昼夜更替；
+    // 已写入 v2 的设置则尊重用户显式关闭，同时仍校正两项联动。
+    const now = Date.now();
+    const storedVersion = typeof values.settingsVersion === 'number' && Number.isFinite(values.settingsVersion)
+      ? values.settingsVersion
+      : 0;
+    const migrateTimeDefaults = storedVersion < SETTINGS_VERSION;
+    const time = normalizeTimeOptions({
+      useRealTime: migrateTimeDefaults ? true : values.timeUseRealTime === true,
+      dayNight: migrateTimeDefaults ? true : values.timeDayNight === true,
+      value: typeof values.timeValue === 'number' && Number.isFinite(values.timeValue) ? values.timeValue : now,
+    }, now);
     return {
       ...DEFAULT_SETTINGS,
       ...values,
       mapTiles: isMapTileId(values.mapTiles) ? values.mapTiles : DEFAULT_SETTINGS.mapTiles,
+      // 旧设置没有 departureMapTiles（选站/道岔弹窗共用底图）：默认高德卫星带路网；未知值同样回落。
+      departureMapTiles: isDialogMapTileId(values.departureMapTiles) ? values.departureMapTiles : DEFAULT_SETTINGS.departureMapTiles,
+      // 旧设置没有 railwayData：默认旧版正式数据；未知值同样回落。
+      railwayData: isRailwayDataSource(values.railwayData) ? values.railwayData : DEFAULT_SETTINGS.railwayData,
+      theme: isThemeMode(values.theme) ? values.theme : DEFAULT_SETTINGS.theme,
+      settingsVersion: SETTINGS_VERSION,
+      timeUseRealTime: time.useRealTime,
+      timeDayNight: time.dayNight,
+      timeValue: time.value,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };

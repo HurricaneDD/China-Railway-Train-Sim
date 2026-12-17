@@ -76,6 +76,20 @@ if (geojsonDir) {
   if (files.length !== 33) errors.push(`dist/data/geojson 应有 33 个省级文件，实际 ${files.length} 个`);
 }
 
+// 可选新版线路数据：增强 GeoJSON + FlatGeobuf 副本 + 覆盖率索引。设置默认旧版，但构建必须齐全，
+// 否则切到“新版”时会静默退回正式数据，用户无法察觉功能缺失。
+await requireFile('data/enriched/provinces_index.json', 1_000);
+const enrichedDir = await requireDirectory('data/enriched/geojson');
+if (enrichedDir) {
+  const files = (await readdir(enrichedDir)).filter(name => name.endsWith('.geojson'));
+  if (files.length !== 33) errors.push(`dist/data/enriched/geojson 应有 33 个省级文件，实际 ${files.length} 个`);
+}
+const fgbDir = await requireDirectory('data/enriched/fgb');
+if (fgbDir) {
+  const files = (await readdir(fgbDir)).filter(name => name.endsWith('.fgb'));
+  if (files.length !== 33) errors.push(`dist/data/enriched/fgb 应有 33 个省级文件，实际 ${files.length} 个`);
+}
+
 const mergedData = await stat(resolve(dist, 'data/cnrailway.geojson')).catch(() => null);
 if (mergedData) errors.push('dist/data/cnrailway.geojson 不应进入运行包（体积过大）');
 

@@ -85,7 +85,8 @@ China-Railway-Train-Sim-Kimi/
 │  ├─ README.md                  数据权威说明
 │  ├─ stations.json              有坐标车站及 pending_stations
 │  ├─ provinces_index.json       33 个分省文件索引
-│  ├─ geojson/                   按需加载的正式分省线路
+│  ├─ geojson/                   按需加载的正式分省线路（默认旧版）
+│  ├─ enriched/                  可选新版线路数据：增强 GeoJSON、FlatGeobuf 副本与覆盖率索引
 │  ├─ cnrailway.geojson          全国合并文件，浏览器和构建均不使用
 │  └─ scripts/                   数据生成/自检脚本，不进入运行包
 ├─ media/
@@ -95,20 +96,22 @@ China-Railway-Train-Sim-Kimi/
 │  ├─ App.vue                    页面流程、键盘、存档和模块协调
 │  ├─ config.ts                  ion Token、车辆、物理、拓扑、相机等集中参数
 │  ├─ types.ts                   原始数据、派生拓扑、运行状态、存档类型
-│  ├─ style.css                  黑白扁平化界面、荧光绿状态色和响应式布局
+│  ├─ style.css                  深/浅色主题令牌引用、黑白扁平化界面、荧光绿状态色和响应式布局
+│  ├─ theme.css                  深色/浅色主题设计令牌（默认深色，:root[data-theme='light'] 覆盖）
 │  ├─ components/
 │  │  ├─ MapView.vue             Cesium 生命周期
 │  │  ├─ HomeBackdrop.vue        主界面单图全屏背景与左侧渐变
 │  │  ├─ StartMenu.vue           开始/继续/设置入口
 │  │  ├─ NewGamePanel.vue        两步选点：先选省份，再进入省份地图预览（省内车站搜索/地图选点）
 │  │  ├─ ProvinceMap.vue         中国省级行政区划图选省（SVG、标签、禁用态、移动端列表）
-│  │  ├─ DrivingHud.vue          顶部菜单、左侧控制栏、模拟速度与底部行程栏
+│  │  ├─ DrivingHud.vue          顶部菜单、左侧控制栏、模拟速度、时间与底部行程栏
+│  │  ├─ TimeSettingsDialog.vue  世界时钟设置：现实时间/昼夜更替、年月日时分秒与锁定态
 │  │  ├─ JunctionDialog.vue      宽屏道岔选择：左侧配线图、右侧线路选项
 │  │  ├─ JunctionMap.vue         道岔二维配线图、高德 GCJ-02 底图、缩放/平移与点线选择
 │  │  ├─ StationDepartureDialog.vue  车站始发：线路点击、方向选择与最近线路快捷出发
 │  │  ├─ StationDepartureMap.vue     车站线路图：缩放/平移、高德卫星/街道底图与选线
 │  │  ├─ SavePanel.vue           读取、删除、导入、导出和手动保存
-│  │  └─ SettingsPanel.vue       设置、键位说明、数据来源与许可
+│  │  └─ SettingsPanel.vue       设置、界面外观（跟随系统/浅色/深色）、键位说明、数据来源与许可
 │  ├─ data/
 │  │  ├─ stations.ts             车站读取、筛选、搜索、pending 处理、地区显示名
 │  │  ├─ chinaProvinces.ts       省级边界简化路径与标签（显示用，China-GeoData MIT）
@@ -116,9 +119,11 @@ China-Railway-Train-Sim-Kimi/
 │  │  └─ railway.ts              分省加载、GeoJSON 适配、空间索引、派生拓扑
 │  ├─ core/
 │  │  ├─ session.ts              固定步长循环、线路推进、分岔、编组路径历史
+│  │  ├─ time.ts                 世界时钟、现实时间/昼夜更替联动、日期校验与格式化
 │  │  ├─ dynamics.ts             与 Cesium 解耦的一维纵向动力学
 │  │  ├─ elevation.ts            Cesium 地形采样、缓存、坡度估计
 │  │  ├─ storage.ts              IndexedDB 存档、localStorage 设置、V1 校验
+│  │  ├─ theme.ts                界面主题模式解析、DOM 应用与系统外观跟随
 │  │  └─ audio.ts                Web Audio 合成鸣笛，可独立替换
 │  ├─ map/
 │  │  ├─ CesiumMap.ts            地球、影像、地形、站点、相机与地图拾取
@@ -129,27 +134,38 @@ China-Railway-Train-Sim-Kimi/
 │  │  ├─ TrainRenderer.ts        浅绿机车、深绿车厢、位置与朝向回调
 │  │  ├─ CabRenderer.ts          三维座舱、实时纹理仪表和动态手柄
 │  │  ├─ cabGeometry.ts          米制座舱、显示屏与手柄几何
-│  │  ├─ basemap.ts              底图源、三维地图瓦片选项与 WGS84/GCJ-02 元数据
+│  │  ├─ basemap.ts              底图源、三维地图瓦片选项与 WGS84/GCJ-02/BD-09 元数据
 │  │  ├─ canvasLayer.ts          二维图共享底图瓦片、网格、北箭头与比例尺
+│  │  ├─ tileWarp.ts            通用瓦片纠偏计划、Web Mercator 边界与分数计算
+│  │  ├─ tileWarpImageryProvider.ts 通用本地重采样 imagery provider 工厂
+│  │  ├─ gcj02Warp.ts            高德 GCJ-02 纠偏计划与低缩放快路径
 │  │  ├─ gcj02ImageryProvider.ts 标准 WGS84 网格上本地重采样高德 GCJ-02 瓦片
-│  │  ├─ gcj02Warp.ts            高德瓦片源范围、平移量与低缩放快路径计算
-│  │  └─ junctionMap.ts          道岔配线图视图适配、候选线命中、缩放与路径取点
+│  │  ├─ bd09Warp.ts             百度瓦片网格、缩放映射与 BD-09MC 纠偏计划
+│  │  ├─ bd09ImageryProvider.ts  标准 WGS84 网格上本地重采样百度 BD-09MC 瓦片
+│  │  ├─ junctionMap.ts          道岔配线图视图适配、候选线命中、缩放与路径取点
+│  │  └─ provinceView.ts        省份预览取景矩形：右 60% 居中、保持画布宽高比
 │  └─ utils/
 │     ├─ assets.ts               GitHub Pages 兼容的数据/媒体 URL 与 fetch
 │     ├─ gcj02.ts                WGS84 ↔ GCJ-02 显示坐标转换，仅用于高德底图
+│     ├─ bd09.ts                 WGS84 ↔ BD-09、百度墨卡托投影与瓦片索引
 │     ├─ mercator.ts             EPSG:3857 投影、瓦片级别与米制比例
 │     └─ geo.ts                  米制距离、方位角、线段投影、里程插值、轨距偏移
 ├─ tests/
 │  ├─ geo.test.ts                线段投影和里程
 │  ├─ camera-pose.test.ts        第三人称后方/前方视角位姿、视场与缩放
+│  ├─ province-view.test.ts      省份预览取景矩形、右 60% 居中与宽高比
 │  ├─ dynamics.test.ts           制动、惯性、坡度、黏着与撒砂
-│  ├─ storage.test.ts            错误存档拒绝
+│  ├─ storage.test.ts            错误存档拒绝、设置迁移与存档事务
+│  ├─ theme.test.ts              界面主题模式解析、默认跟随系统与设置迁移
+│  ├─ time.test.ts               世界时钟推进、现实时间/昼夜更替联动、日期校验
 │  ├─ railway-check.test.ts      检查页断点分类、间隙与桥隧过渡
 │  ├─ mercator.test.ts           WGS84/Web Mercator 投影与底图 URL
 │  ├─ station-labels.test.ts     检查页车站 GCJ-02 配准、站名截断与显示阈值
 │  ├─ station-display.test.ts    三维车站近邻筛选、站名截断与标签屏幕防重叠
 │  ├─ gcj02.test.ts              WGS84/GCJ-02 正反转换与已知站点校验
 │  ├─ gcj02-warp.test.ts         三维高德瓦片源范围、低缩放快路径与配准计划
+│  ├─ bd09.test.ts               BD-09 转换、百度墨卡托投影与瓦片索引
+│  ├─ bd09-warp.test.ts          三维百度瓦片源范围、纠偏计划与索引一致性
 │  ├─ junction-map.test.ts       道岔配线图等比适配、线路命中、路径取点与缩放
 │  ├─ station-departure.test.ts  车站线路快照、方向与指定线路始发
 │  ├─ station-region.test.ts     直辖市/普通省份地区标注
@@ -220,9 +236,12 @@ China-Railway-Train-Sim-Kimi/
 
 - Vue 侧使用 `shallowRef<CesiumMap>` 保存地图实例，不深度代理 Cesium Viewer、地形 provider 和内部四叉树，避免原始对象与代理对象混用破坏引用一致性。
 - Viewer 先用椭球基础地球启动，ion 地形后台加载并设 12 秒超时；失败可降级继续、显式重试。渲染错误暂停并提示恢复，不再让远程服务阻塞出发。
-- 三维影像源由设置 `mapTiles` 决定，默认 `amap-satellite`（高德卫星），可选 `amap-hybrid`（高德卫星带路网）、`amap-street`（高德街道）和 `bing`（Cesium ion 卫星）。切换只替换影像层，不重建 Viewer、轨道或存档；Bing 失败时保留高德卫星回退并提示。
+- 三维影像源由设置 `mapTiles` 决定，默认 `amap-satellite`（高德卫星），可选 `amap-hybrid`（高德卫星带路网）、`amap-street`（高德街道）、`baidu-satellite`（百度卫星）、`arcgis-satellite`（ArcGIS 卫星）和 `bing`（Cesium ion 卫星）。切换只替换影像层，不重建 Viewer、轨道或存档；Bing 失败时保留高德卫星回退并提示。
+- “选择出发位置”页面（`App.screen === 'new'`）使用开发者选项中的 `departureMapTiles`，默认 `amap-hybrid`（高德卫星带路网），可切换为 `amap-street`（高德矢量街道）、`amap-satellite`（高德卫星）、`baidu-street`（百度街道）和 `arcgis-street`（ArcGIS 街道）；`App.mapTilesForScreen` 在省份/车站选择时传入该值，离开页面后恢复全局 `mapTiles`。该覆盖只影响这一屏，不改变主菜单或驾驶中的三维地图瓦片。该设置同时是“选择始发线路与方向”与“过道岔选择方向”两个弹窗共用的二维底图（见 4.10/4.11），弹窗内不再提供底图切换。
+- 设置面板中的地图瓦片选择归入“开发者选项”折叠组（`SettingsPanel.vue` 的 `<details class="developer-options" open>`），默认展开、可收起；组内有两个选择：“三维地图瓦片”（全局 `mapTiles`：高德卫星/带路网/街道/百度卫星/ArcGIS 卫星/Bing）和“选站与道岔界面底图”（`departureMapTiles`：高德卫星带路网/矢量街道/卫星/百度街道/ArcGIS 街道，默认带路网；车站始发与道岔两个弹窗共用，不在界面内切换，同时用于“选择出发位置”页面的三维地图）。两者的持久化与 GCJ-02/BD-09 说明一同放在该组内，不再与外观/音效等常用设置混排。
 - 高德瓦片是 GCJ-02，铁路、车站、地形与拓扑仍是 WGS84。`createGcj02ImageryProvider` 不改变 Cesium 的标准 Web Mercator tiling scheme，而是在本地把请求的 WGS84 瓦片从同缩放高德 GCJ-02 源瓦片重采样为 WGS84 画布：按瓦片投影中心求平移量，低缩放（<10 级）直接使用同索引源瓦片，高缩放（≥10 级）拼接源瓦片后用 Canvas 平移输出。源图使用 `crossOrigin=anonymous`，缓存上限 192 张；转换值只用于显示，不写回区段、车站、拓扑或存档。
 - 不采用自定义 GCJ-02 tiling scheme：它需要同时维持 Cesium 自己的瓦片索引、地理矩形和原生纹理坐标三者一致，调试和回归成本高；本实现保留标准 scheme，只替换影像内容，并在南京南高缩放实图中验证 WGS84 站房中心与高德影像对齐。
+- 百度瓦片使用 BD-09MC（百度墨卡托）：克拉索夫斯基椭球（a=6378206）的椭球墨卡托投影，坐标先经 WGS84→GCJ-02→BD-09 转换。**百度瓦片不是标准 2^z Web Mercator 金字塔**：Baidu zoom `z` 的地面分辨率为 2^(18-z) m/px，一块 256 px 瓦片覆盖 2^(26-z) 米 BD-09MC；瓦片 x 自本初子午线向东计数，y 自赤道向北计数（没有 TMS 翻转）。因此北京在百度 z=12 的瓦片是 (790, 294)，而不是标准 XYZ 的 (3372, 2541)。`bd09TileIndices`/`bd09TileFraction` 按该公式计算，`bd09ZoomForLevel` 取 Web Mercator 级 +1（上限 18，使每块目标瓦片最多拼接 3×3 源瓦片），`planBd09Warp` 以 `flipY: true` 把自北向南的源行翻转到画布。百度墨卡托与标准 Web Mercator 在中国纬度相差 13–34 km，因此每块目标瓦片都要在本地重采样，没有同索引直取快路径。纠偏计划由通用 `src/map/tileWarp.ts` 的 `planTileWarp` 统一计算（高德/百度只是传入不同的 `fractionOf`/缩放），`tileWarpImageryProvider.ts` 统一构建 provider；铁路、车站、拓扑、动力学和存档仍全部是 WGS84。百度瓦片域名只有 `maponline0`–`maponline3` 可解析，`basemap.ts` 的 `BAIDU_SUBDOMAINS` 固定为 0–3，其余会导致 DNS 失败。
 - 高程使用 `sampleTerrainMostDetailed`，每批最多 100 点，去重并发请求，整次采样最多 12 秒；失败点不冒充已测零高程并可重试。轨道采样不再截断前 6,000 点，高程不完整时保留旧图，首次仅显示已有完整采样的区段。
 - 轨道中心线两侧按 1.435 m 轨距偏移生成钢轨；远景为低亮细线和简化道床。近景由 SceneryManager 每 250 m 分块，含实体钢轨、0.72 m 间距轨枕、道床肩及程序化轨旁设施，半径 1.1 km、最多 48 块、本线优先，重叠块复用并释放远块；旧的全局 1,800 根轨枕绘制已移除。
 - 钢轨、道床与轨枕合批为 Cesium `Primitive`，不是每根轨枕一个 Entity；新 Primitive 就绪后替换旧图，请求代次防止过期结果覆盖，清理使未完成绘制失效。
@@ -240,7 +259,7 @@ China-Railway-Train-Sim-Kimi/
 - 自动存档每 30 秒及切换后台时执行，固定 ID `autosave`；不依赖 `beforeunload` 异步写入。
 - 手动保存生成独立 ID；导入先检查版本、必要字段、所有驾驶数值、路线历史、数值范围和换向值，再写入。
 - 导出为单个 JSON 文件；删除需用户在界面确认；同 ID 导入另存副本。IndexedDB 等待 transaction.oncomplete，最终 abort 会报错；校验地理范围、历史单调性和编组数值。
-- `localStorage` 只存音效、自动保存、相机距离、轨道显示范围和三维地图瓦片 `mapTiles`；旧设置缺少该字段时默认高德卫星，未知值回落到默认。
+- `localStorage` 只存音效、自动保存、相机距离、轨道显示范围、三维地图瓦片 `mapTiles`、选站与道岔界面底图 `departureMapTiles`（`amap-hybrid` / `amap-street` / `amap-satellite` / `baidu-street` / `arcgis-street`，默认 `amap-hybrid`；车站始发与道岔弹窗共用，同时用于“选择出发位置”三维页）、铁路数据版本 `railwayData`（`formal` / `enriched`，默认 `formal`）、界面主题偏好 `theme`（`system` / `light` / `dark`，默认 `system`）、设置结构版本 `settingsVersion` 和世界时钟字段 `timeUseRealTime` / `timeDayNight` / `timeValue`；旧设置缺少这些字段时使用默认值，未知瓦片回落到默认，未知铁路数据版本回落到 `formal`，未知主题回落到“跟随系统”。`settingsVersion < 2` 的旧设置会迁移为默认同步现实时间并开启昼夜更替（`timeUseRealTime=true`、`timeDayNight=true`）；已写入 v2 的设置尊重用户显式关闭，但仍按“现实时间 ⇒ 昼夜更替”“昼夜更替关闭 ⇒ 现实时间关闭”校正。
 
 ### 4.8 模拟倍速
 
@@ -266,8 +285,8 @@ China-Railway-Train-Sim-Kimi/
 
 - `JunctionDialog.vue` 为宽屏双栏（桌面最大 1,180 px；≤940 px 纵向堆叠、≤620 px 紧凑布局）。顶部改为紧凑头部：`JUNCTION AHEAD · 前方道岔` 小标题下，`选择走行线路` 与放大的 `当前线路：…` 同排显示，不再显示“列车已暂停推进”或“几条可行线路”；左侧配线图直接占据剩余高度，不再显示“附近配线图”标题、说明文字、“点击线路选择”蓝色提示、地图下方说明或右侧“选择后仍可…”。右侧保留候选线路、选中状态和确认按钮；确认按钮下不再显示“确认后列车按所选线路继续…”提示，列车在选择前仍冻结。
 - 打开道岔时，`GameSession.openJunction` 在原有 `JunctionOption.preview`（最多 2 km）之外，额外快照 `JunctionRequest.context`：以节点为中心、2 km 内最多 320 条邻近区段，以及沿来路最多 500 m 的接近几何。`context` 只用于绘图和点击命中，不参与 `drivableExits`/连接判定，也不写入存档或正式数据。
-- `JunctionMap.vue` 用 2D Canvas 绘制高德卫星/街道底图、两侧线路和候选走线；默认高德卫星，可切换高德街道。地图北向上、横纵同尺度，显示比例尺、北箭头、高德归属、道岔节点和行驶方向箭头；底图瓦片失败时保留线路并提示。
-- 高德瓦片是 GCJ-02，线路数据仍是 WGS84。`src/utils/gcj02.ts` 提供 `wgs84ToGcj02`/`gcj02ToWgs84`；地图只在绘制显示副本时把 WGS84 经纬度转成 GCJ-02，配线图视图、点击命中和底图使用同一显示坐标。原始区段、车站、拓扑、动力学、存档均保持 WGS84；切换底图坐标系时用逆变换保留地理中心。GCJ-02 转换以 `data/stations.json` 中广州南 WGS84/GCJ-02 双字段校验。
+- `JunctionMap.vue` 用 2D Canvas 绘制底图、两侧线路和候选走线；底图瓦片来自设置中的 `departureMapTiles`（与车站始发弹窗共用，默认高德卫星带路网），弹窗内不再提供底图切换。地图北向上、横纵同尺度，显示比例尺、北箭头、底图归属、道岔节点和行驶方向箭头；底图瓦片失败时保留线路并提示。
+- `JunctionMap.vue` 与 `StationDepartureMap.vue` 一样支持 GCJ-02（`src/utils/gcj02.ts`）与 BD-09MC（`src/utils/bd09.ts`，含百度墨卡托投影）两套显示坐标转换，绘制显示副本、视图中心、点击命中和底图使用同一显示坐标，切换底图时用逆变换保留真实地理中心；ArcGIS 街道为 WGS84 无需转换。
 - 地图支持鼠标滚轮/触控板以光标为锚点缩放，＋/－按钮围绕画布中心缩放，⤢ 复位到完整候选预览；键盘 `+`/`-`/`0` 同样可缩放/复位。移动端双指捏合以起始两指中点为锚点缩放，并跟随两指中点平移；触发捏合后不会误选线路。按住左键或单指拖动平移；拖动超过 3 px 不触发选线，静止点击按 14 px 屏幕阈值命中候选线。缩放比例为初始适配的 0.4–40 倍。
 - 候选线路以青色绘制并在约 66% 路径处编号。选中线路以荧光绿粗线、发光暗边和连续方向箭头标记，右侧卡片同步高亮；确认后沿用原有 `chooseJunction` 逻辑。
 - 底图瓦片缓存上限 480，CORS 使用 `anonymous`，离开弹窗后取消重绘。线路快照仍限制为节点周围 2 km、最多 320 条；底图仅作地理参考，不代表信号联锁。
@@ -279,22 +298,27 @@ China-Railway-Train-Sim-Kimi/
 - 数据快照 `src/data/stationDeparture.ts` 只使用 `segmentsNear`/`nearestOnSegment` 读取车站 1,500 m 内最多 240 条原始国铁线路，每条显示折线截取最近点两侧各 900 m。**不调用 `nextBoundary`/`drivableExits`**，因此不会为弹窗触发全网络边界/出口计算；实测 10 省 99,635 区段时快照构建约 6 ms。
 - 不计算站场、股道或编号：线路只显示 OSM 名称（无名称时为“未命名线路”），不生成“01/02”等编号，也不推断正线/侧线、站台或连接关系。最近线路快捷出发使用距车站最近的一条原始线路，界面明确提示它不一定是正线。
 - 方向不从数据推断上下行：选中线路后可选择沿原始坐标前进/后退两个方向，界面按 `compassDirection` 显示“向东北”“向西南”等地理方位和角度；若数据无法判定行别就完全不使用“上行/下行”文案。方向只决定初始 `SavePosition.direction` 和地图箭头，存档仍为 V1。
-- `StationDepartureMap.vue` 使用 2D Canvas + 标准 Web Mercator，支持高德卫星和高德街道两种 GCJ-02 底图；鼠标滚轮以光标为锚点缩放，＋/－/复位按钮缩放，单指拖动平移；触屏双指捏合以起始中点为锚点缩放并跟随中点平移，捏合结束不会触发选线。点击选线按 14 px 屏幕阈值命中，拖动超过 3 px 不触发选择；选中线路以荧光绿绘制，并按所选方向绘制箭头。
+- `StationDepartureMap.vue` 使用 2D Canvas + 标准 Web Mercator，支持高德卫星（带路网）、高德卫星、高德街道、百度街道（BD-09MC）和 ArcGIS 街道（WGS84）五种底图，默认高德卫星带路网；底图瓦片来自设置中的 `departureMapTiles`（与道岔弹窗共用），弹窗内不再提供底图切换。鼠标滚轮以光标为锚点缩放，＋/－/复位按钮缩放，单指拖动平移；触屏双指捏合以起始中点为锚点缩放并跟随中点平移，捏合结束不会触发选线。点击选线按 14 px 屏幕阈值命中，拖动超过 3 px 不触发选择；选中线路以荧光绿绘制，并按所选方向绘制箭头。
 - 出发位置取所选线路距站最近点；列车以驻车、全制动、1× 倍速开始。确认后立即提示“已从车站出发 · 向…”，不等待三维轨道绘制完成。
-- 高德瓦片是 GCJ-02，线路数据仍是 WGS84。`StationDepartureMap.vue` 与道岔图一样，只在绘制显示副本时用 `src/utils/gcj02.ts` 把 WGS84 经纬度转换为 GCJ-02；视图中心、线路、车站标记、点击命中和底图使用同一显示坐标。切换高德卫星/街道时保留真实地理中心，原始区段、车站、拓扑、动力学和存档始终为 WGS84。
+- 高德瓦片是 GCJ-02、百度瓦片是 BD-09MC，线路数据仍是 WGS84。`StationDepartureMap.vue` 与道岔图一样，只在绘制显示副本时按底图坐标系转换（`src/utils/gcj02.ts` 的 GCJ-02 或 `src/utils/bd09.ts` 的 BD-09，含百度墨卡托投影），视图中心、线路、车站标记、点击命中和底图使用同一显示坐标。切换底图时用逆变换保留真实地理中心。二维 Canvas 的 `BasemapTiles.draw` 按坐标系分两条路径：`wgs84`/`gcj02` 走标准 Web Mercator 瓦片循环，`bd09` 走 `drawBaidu`——百度 zoom 取视图级 +1，x 索引用 `0.5 + x·tileWorld` 对齐本初子午线，行号由 `bd09RowAtViewFraction` 从视图纬度换算、上下边分别用 `bd09RowTopViewFraction`/`bd09RowBottomViewFraction` 定位，因此百度自有金字塔与球面 Web Mercator 显示几何正确对齐。原始区段、车站、拓扑、动力学和存档始终为 WGS84。
 
-### 4.12 主界面单图背景与后台地图加载
+### 4.12 主界面单图背景与按需地图加载
 
 - `StartMenu` 显示期间由 `HomeBackdrop.vue` 提供静态背景，图片固定为 `media/index/04-trunk-lines.png`（我国铁路干线的分布）；图片通过 `mediaUrl()` 以 `document.baseURI + BASE_URL + media/...` 解析，兼容 GitHub Pages 子路径，不进入 `data/`，也不是运行时铁路数据。
 - 图片作为全屏背景：`.home-backdrop-image` 覆盖视口，`img` 使用 `object-fit: cover` 铺满屏幕，按原图 1518:1154 比例以中心裁切；桌面和竖屏都铺满。
-- 遮罩保留原先的左侧渐变：横向由左侧约 99.5% 深色渐隐到右侧约 22%，并叠加顶部/底部暗色渐变；移动端使用更强的暗色遮罩保证标题可读。没有轮播、指示点或切换计时。
-- 主界面不显示 Cesium 地球，但 `MapView`/`Viewer` 始终挂载在背景之下，`CesiumMap.initialize` 继续在后台请求所选地图瓦片与 ion 地形；进入新游戏或驾驶时直接复用。未停止渲染循环，因为地形/影像瓦片加载依赖渲染请求，不能为隐藏地球而卸载 Viewer。
-- 主界面的加载横幅由 `MapView` 的 `hideLoadingStatus` 隐藏，改为 `StartMenu` 页脚显示“系统就绪 · 地图瓦片与地形后台加载中”；加载失败等非加载类提示仍显示。`mapStatus` 只用于界面提示，不进入存档。
+- 遮罩保留原先的左侧渐变：深色主题下横向由左侧约 99.5% 深色渐隐到右侧约 22%，并叠加顶部/底部暗色渐变；浅色主题切换为对应的浅色渐变，背景图始终铺满；移动端使用更强的遮罩保证标题可读。没有轮播、指示点或切换计时。
+- 主界面不再创建 Cesium：`App.vue` 用 `mapMounted` 控制 `<MapView v-if="mapMounted">`，首次进入省份地图预览、继续游戏或从存档管理处读档时才挂载 `MapView` 并调用 `CesiumMap.initialize`；主菜单只读取 `stations.json` 和省份索引，不再同步创建 `Viewer`、渲染循环、影像或地形请求。
+- 首次进入的等待链：`App.ensureMap()` 置位 `mapMounted` 并等待 `MapView` 的 `ready`。省份选择第一步是纯 SVG 行政区划图，`newGame` 不再提前创建 Viewer；点击省份进入预览时，`selectProvince` 先开始下载该省数据、随后 `await ensureMap()`，再绘制省级预览与车站。`startMapLocation`/`departFromStation`/`loadSave` 在真正使用地图前同样统一等待。等待期间显示“正在初始化三维地图…”（仅在真正需要地图的页面），失败时保留当前页面并由 `MapView` 的错误横幅提供“重试地图”，不带着未初始化的 Viewer 进入驾驶。
+- `MapView` 挂载后先 `nextTick` + 连续两帧 `requestAnimationFrame` 再同步 `new Viewer`，让省份选择/驾驶界面先完成一次绘制；`ResizeObserver` 仍立即监听容器尺寸。返回主菜单不销毁 `MapView`/`Viewer`，再次进入游戏直接复用，第二次之后没有冷启动。
+- 主界面页脚的就绪条件只依赖 `stations.json` 与省份索引（`ready = dataReady`），首次加载时不再显示“地图瓦片与地形后台加载中”；已创建地图后返回主菜单、且地形/影像仍在加载时，`mapStatus` 仍用于页脚提示。加载失败等非加载类提示仍显示。
+- 已知边界：首次进入省份地图预览、继续游戏或读档会有一次 Cesium `Viewer` 冷启动（同步构造、WebGL/着色器初始化、影像与地形请求），期间停留在“正在初始化三维地图…”提示；`vite-plugin-cesium` 仍会在生产构建的 `index.html` 注入 `Cesium.js` 脚本，因此主菜单和选省界面节省的是 Viewer/场景、渲染循环与影像/地形请求，不是 Cesium 运行时脚本本身的下载。
+- `StartMenu` 按钮区为三行：第一行“开始新游戏”（主按钮），第二行 `.menu-row` 等宽并排“存档管理”（左）+“继续游戏”（右，继续游戏保留“恢复最近进度/暂无有效存档”小字），第三行“游戏设置”；原先标题下方的“驶上真实中国铁路网络。全国选站出发，沿原始铁路自由探索。”介绍文字、标题上方的“真实地理 · 自由驾驶”眉标行和按钮下方的“存档管理/游戏设置”文字链接均已删除。大标题上移至按钮组上方：`.hero` 改为 `align-items: flex-start` + `margin: 0 auto` + `padding-top: 24px`（去掉 `margin: auto` 的垂直居中，内容块贴顶排列），`.hero-copy` 为 `padding: 0 0 40px`（≤600 px 为 `0 0 20px`），`h1` 与按钮组之间留 `margin-bottom: 20px`（约 1 行空行），`src/style.css` 同步移除 `.hero-description`/`.secondary-actions`/`.hero .eyebrow` 规则，`src/theme.css` 删除已无引用的 `--start-description`/`--start-eyebrow` 令牌。桌面保持三行；≤600 px 时 `.menu-row` 改为纵向排列，“存档管理”“继续游戏”各占一整行（共四行全宽按钮），按钮高度 54 px，避免“继续游戏/暂无有效存档”被挤成多行；≤560 px 高度时进一步收紧头部、标题和按钮，并允许开始页纵向滚动，防止横屏或矮窗口下底部按钮被版权栏遮住。
 - `vite.config.ts` 的 `railwayData.closeBundle` 会把整个 `media/` 复制到 `dist/media`；开发服务器由 Vite 直接提供项目根目录静态文件。因 `publicDir: false`，新增媒体不能依赖 public 自动复制。
 
 ### 4.13 驾驶界面窗口式布局（顶部菜单栏 / 左侧控制栏 / 底部行程栏）
 
-- `DrivingHud.vue` 从“顶部按钮条 + 左侧速度卡 + 右侧状态卡 + 底部四栏控制台”改为一张窗口式驾驶界面：顶部是 macOS 风格菜单栏（`设置`、`视角`、`模拟速度`、`操作说明`、`暂停与保存`）；左侧是固定控制栏（`速度板块` 与 `运行状态` 并排、`牵引`、`制动`、`换向`、底部 `鸣笛` / `撒砂`）；中间剩余区域是驾驶显示区；底部是 `距离`、`运行时间`、`省份`、`线路`、`最近车站` 五段行程栏。第一人称与第三人称三维画面都显示在同一个 `.drive-display` 区域内。
+- `DrivingHud.vue` 从“顶部按钮条 + 左侧速度卡 + 右侧状态卡 + 底部四栏控制台”改为一张窗口式驾驶界面：顶部是 macOS 风格菜单栏（`设置`、`时间`、`视角`、`模拟速度`、`操作说明`、`暂停与保存`）；左侧是固定控制栏（`速度板块` 与 `运行状态` 并排、`牵引`、`制动`、`换向`、底部 `鸣笛` / `撒砂`）；中间剩余区域是驾驶显示区；底部是 `距离`、`运行时间`、`省份`、`线路`、`最近车站` 五段行程栏。第一人称与第三人称三维画面都显示在同一个 `.drive-display` 区域内。
+- `时间` 位于 `设置` 与 `视角` 之间，显示 HH:mm 短时钟；下拉菜单提供“使用现实时间”“昼夜更替”（右侧 ✓）和“时间设置菜单”，菜单头部显示完整本地日期时间。`时间设置菜单` 打开 `TimeSettingsDialog.vue`，可设置年月日时分秒并再次开启/关闭两个开关；开启现实时间时六个时间输入和“现在”按钮全部锁定。菜单与弹窗的联动规则一致：开启现实时间自动开启昼夜更替；关闭昼夜更替自动关闭使用现实时间；只开启昼夜更替不强制现实时间。
 - `视角`、`模拟速度` 和 `暂停与保存` 是点击展开的下拉菜单，支持打开后悬停切换、点击菜单外或按 `Esc` 关闭。视角菜单显式提供“第一人称（驾驶室）/第三人称自由（外部视角）/第三人称后方（后上方）/第三人称前方（前方对向）”，复用 `App.setCameraMode` → `CesiumMap.setCameraMode`；暂停菜单提供暂停/继续（`P / Esc`）、保存进度、存档管理和返回主菜单。`设置` 与 `操作说明` 是直接动作，行为沿用原设置/帮助弹窗。菜单栏右侧显示运行/暂停状态与练习进度；原顶栏的“返回主菜单”按钮移入暂停菜单。
 - 模拟速度位于顶部菜单栏 `视角` 之后，点击展开 1× / 2× / 5× / 10× / 20× / 30× / 50× 列表，仍调用 `GameSession.setSimulationSpeed`，切换后清空物理累加器。练习进度从行程条移到菜单栏状态区，1 km 练习逻辑不变。
 - 窄屏（≤820 px）不显示常驻左侧控制栏，改为由菜单栏“控制”按钮打开的抽屉（遮罩、× 或 `Esc` 关闭）；≤640 px 收紧菜单栏和五段行程栏。`.driving-ui` 根节点保持 `pointer-events: none`，菜单、控制卡、行程栏和弹出层单独接收指针，因此 `.drive-display` 区域仍可拖动/缩放了地图。驾驶时 `MapView` 的地图服务提示上移到行程栏之上，避免遮挡底部数据。
@@ -306,12 +330,16 @@ China-Railway-Train-Sim-Kimi/
 - 站名标签是 Cesium Entity Label：浅色文字、深色半透明底、深色描边，锚点位于车站圆点上方 12 px，因此文字悬空而不是压住站点。标签使用 WGS84 站坐标，圆点与站名采用 `HeightReference.RELATIVE_TO_GROUND` 保持在地形表面上方 30 m（地形未加载时按椭球面），高海拔车站不再沉入地下；不参与轨道、拓扑、动力学或存档。站名由 `stationLabelText` 在原始站名后补一次“站”（已有“站”不重复），字号 16 px，标签碰撞框高度 26 px。
 - 距离与数量限制：驾驶时只在列车 20 km 内创建车站实体（`renderDistance`），站名和圆点在 14 km 内显示（`displayDistance`），二者共用同一个 `NearFarScalar(11200, 1, 14000, 0)` 透明度带，从约 11.2 km 开始同步淡入/淡出到 14 km 完全透明；最多 120 个周边车站实体。列车移动超过 2 km 才重新筛选周边车站，避免 50× 倍速下每帧增删实体；标签屏幕布局每 200 ms 最多重算一次。
 - 标签防重叠：用当前相机把候选站投影到屏幕，最多保留 60 个互不重叠的站名。选省概览也使用同一防重叠逻辑，避免省域视图 88–235 个站名堆叠；没有通过防重叠的站点仍保留圆点。最近或前方站名不保证一定可见，密集站场需放大地图或查看站点圆点。
+- 选省预览的相机移动期间（`camera.moveStart` 到 `moveEnd`）隐藏站名标签、保留站点圆点，避免缩放/拖动时反复做屏幕布局和标签绘制；相机静止后重新计算并恢复标签。驾驶模式不受影响。
 - 相机后方和屏幕外的标签不参与布局；驾驶时超出 14 km 的标签也不参与。标签屏幕框使用估算字宽，补“站”后超过 14 字截断为“…站”；估算误差可能让边缘标签有数像素偏差。
 - 高德底图是 GCJ-02，车站标签仍使用 WGS84 坐标，由三维高德影像 provider 统一配准，不做二次 GCJ-02 转换。`StationDepartureMap` 的二维悬浮标签也改为显示具体站名，不再显示通用“车站”。
 
 ### 4.15 开始新游戏：先选省份，再进入省份地图预览
 
-- `NewGamePanel.vue` 改为两步流程，由 `selectedProvince` 是否为空驱动：第一步显示**中国省级行政区划图**（`ProvinceMap.vue` + `src/data/chinaProvinces.ts`），点击省份色块或站名标签后加载该省数据；第二步显示“当前省份”条、省内“车站搜索 / 地图选点”两个标签页。地图包含 33 个省级区域（31 个内地省级区 + 台湾 + 香港；澳门未绘制），其中 32 个有车站数据可点击，台湾因无车站数据显示为深灰、不可选。图下方仅保留 `China-GeoData (MIT)` 来源链接；≤700 px 时在图下追加 3 列省份快速列表，避免小字号地图难以点选。地图使用兰伯特等角圆锥投影（标准纬线 25°N / 47°N、中央经线 105°E、原点 35°N）绘制，标签 20 SVG 单位，北京/天津/上海/香港/海南/台湾等用引线标注；标签锚点在视野内即显示并把文字框向视野内收，只有锚点落在视野外的标签才隐藏；内收边距按 `20 / zoom` 的字号和 `1 / zoom` 的边距计算，缩放/平移后不会因文字框贴边而丢省名。默认缩放 2.0 倍，默认视图偏向东中部（`DEFAULT_CENTER = 640, 480`），可缩小到 1 倍查看全国；滚轮以光标为锚点缩放、右侧＋/－/复位按钮缩放（按钮为独立控件，触摸捏合或拖动后的点击不会被地图选省抑制）、按住拖动平移，触屏双指捏合以起始中点为锚点缩放并跟随两指中点平移，缩放范围 1–8 倍，标签字号随缩放反向补偿以保持屏幕字号；触屏长按或触摸聚焦不显示车站数读数，只有鼠标悬停和键盘 `:focus-visible` 聚焦才显示。悬停高亮使用一个绘制在所有省级路径之后的独立 `province-hover-outline` 路径，避免相邻省份后绘制的填充盖住共享边界；该路径 `pointer-events: none`，不改变点击命中。第一步面板宽 `min(960px, calc(100vw - 32px))`、上下 16 px，并在视口中水平居中（≤1000 px 为视口宽减 32 px，≤600 px 全宽）；1440×900 下地图区域约 902×733 px，第二步面板恢复 450 px。第一步的“01 / 点选省份…”、“点击地图上的省份色块”、可始发/暂无车站数据图例及说明、面板页脚“数据仅保存在你的浏览器中”均已删除；第二步的“检索范围已限定为…；也可直接点击预览地图上的车站圆点出发”说明和面板页脚也已删除，车站名录获得更多纵向空间。
+- `NewGamePanel.vue` 改为两步流程，由 `selectedProvince` 是否为空驱动：第一步显示**中国省级行政区划图**（`ProvinceMap.vue` + `src/data/chinaProvinces.ts`），点击省份色块或站名标签后加载该省数据；第二步显示“当前省份”条、省内“车站搜索 / 地图选点”两个标签页。地图包含 33 个省级区域（31 个内地省级区 + 台湾 + 香港；澳门未绘制），其中 32 个有车站数据可点击，台湾因无车站数据显示为深灰、不可选。图下方仅保留 `China-GeoData (MIT)` 来源链接；≤700 px 时在图下追加 3 列省份快速列表，避免小字号地图难以点选。地图使用兰伯特等角圆锥投影（标准纬线 25°N / 47°N、中央经线 105°E、原点 35°N）绘制，标签 20 SVG 单位，北京/天津/上海/香港/海南/台湾等用引线标注；省名标签始终渲染，不再按缩放倍数用 `v-show` 自动隐藏；文字框与视野相交时向视野内收，完全在视野外的标签由 SVG 自然裁切。内收边距按 `20 / zoom` 的字号和 `6 / zoom` 的横向边距计算，缩放/平移后不会因文字框贴边而丢省名或出现半截字。默认视野按视口宽度区分：≥960 px 的电脑端使用 1.4 倍、中心 `(530, 505)`，同时露出新疆/西藏与台湾，避免只显示东部；<960 px 的紧凑布局仍使用 2.0 倍、中心 `(640, 480)`。缩放/复位时按当前视口重新取默认值，可缩小到 1 倍查看全国；滚轮以光标为锚点缩放、右侧＋/－/复位按钮缩放（按钮为独立控件，触摸捏合或拖动后的点击不会被地图选省抑制）、按住拖动平移，触屏双指捏合以起始中点为锚点缩放并跟随两指中点平移，缩放范围 1–8 倍，标签字号随缩放反向补偿以保持屏幕字号；触屏长按或触摸聚焦不显示车站数读数，只有鼠标悬停和键盘 `:focus-visible` 聚焦才显示。悬停高亮使用一个绘制在所有省级路径之后的独立 `province-hover-outline` 路径，避免相邻省份后绘制的填充盖住共享边界；该路径 `pointer-events: none`，不改变点击命中。第一步面板宽 `min(960px, calc(100vw - 32px))`、上下 16 px，并在视口中水平居中（≤1000 px 为视口宽减 32 px，≤600 px 全宽）；1440×900 下地图区域约 902×733 px，第二步面板恢复 450 px。第一步的“01 / 点选省份…”、“点击地图上的省份色块”、可始发/暂无车站数据图例及说明、面板页脚“数据仅保存在你的浏览器中”均已删除；第二步的“检索范围已限定为…；也可直接点击预览地图上的车站圆点出发”说明和面板页脚也已删除，车站名录获得更多纵向空间。
+- 桌面端（≥960 px）省份预览第二步改为左右分栏：`.new-game-panel.split-map-mode` 占满左 40% 屏宽、独立面板（`--panel-solid`，右侧分隔线，去掉浮层投影），右侧 60% 完整留给 Cesium 地图；面板不再浮在地图之上，`App.vue` 也只在省份选择第一步渲染 `.map-shade`。≤960 px 回退为原浮层面板（`left: 24px; width: 410px`），移动端不受影响。车站搜索、地图选点、地图点选交互不变。选择省份后，`App` 给 `.app-shell` 加 `is-split-map`；≥960 px 时 `.app-shell.is-split-map .map-canvas` 真正缩到 `left: 40%`（右侧 60%），左侧 40% 不再渲染地图，而不是被面板遮住。`MapView` 用 `ResizeObserver` 监听容器尺寸并调用 `CesiumMap.resize()`（封装 `viewer.resize()`）；`App.selectProvince` 在 `selectedProvince` 切换后先 `await nextTick()`、再 `map.resize()`，然后按整张 60% 画布取景（`provinceOverviewRectangle` 使用默认 `rightPaneFraction=1`），因此省份自然居中于右侧地图。≤960 px 不加宽屏限制，仍保持整屏地图 + 浮层面板。
+- 省份线路的即时/移动态预览：`GroundPolylinePrimitive` 需要 Cesium 异步构建贴地几何并等待地形分类，大省（如四川约 12,700 条区段）会在车站圆点出现后数秒才显示线路；缩放/拖动时逐实例贴地分类也会明显拖慢帧率。`CesiumMap.showProvinceRailway` 现在同步构建一层批量 `Primitive`（每条区段一个 `PolylineGeometry`，但整层只有一个绘制命令，而不是上万条各带 Material 的 `PolylineCollection`）作为即时与相机移动期间的线路；贴地几何先保持 `show:true`，让 Cesium 完成几何/分类命令与着色器初始化，检测到 `ready` 且分类着色器可用后才在相机移动时隐藏。
+- 相机 `moveStart` 时显示批量折线、隐藏贴地几何并临时关闭 `globe.depthTestAgainstTerrain`，`moveEnd` 且贴地几何 ready 后换回贴地几何并恢复深度测试；若贴地几何迟迟未就绪，则一直使用批量折线。清理、切换省份、进入驾驶或销毁 Viewer 时会移除两层线路并恢复深度测试。已知边界：相机移动/等待地形期间折线是椭球面叠加，极端倾斜或近距离可能与地形有偏差；相机静止且贴地几何就绪后会恢复贴地显示。
 - 点击省份后立即显示全屏 `province-loading` 遮罩：“正在加载线路和车站数据…”，带百分比进度条和当前阶段说明。`fetchJson` 使用流式 `ReadableStream` 按 `Content-Length` 报告下载字节；`RailNetwork.loadProvince` 每 500 个 feature 上报解析进度并让出事件循环，随后报告车站数与预览绘制阶段（99%），100% 后短暂停留再关闭。进度条使用真实下载字节和 feature 计数，不是定时动画。
 - 省级地图是简化显示资产：由 `china_province_full.geojson` 兰伯特投影、Douglas-Peucker 简化并保留省界内环（北京/天津等飞地）生成，路径和标签只用于选省，不参与距离、拓扑、车站搜索或存档。澳门特别行政区虽有 65 个线路 feature，但车站数据为 0，未绘制且由 `HIDDEN_START_PROVINCES` 排除；`provinces_index.json` 与其他界面仍保留 33 个省级文件。
 - 第二步标题使用 `h2.compact`（22 px）；面板宽度保持 450 px（≤900 px 为 410 px、≤600 px 全宽）。为把纵向空间留给车站名录，省份条高度由 56 px 压缩到 43 px，并收紧新游戏面板头部、标签页、搜索框、结果标题和页脚的内边距；1440×900 下车站名录可视高度由 393 px 增至 463 px（900×800 由 293 px 增至 363 px），可多显示约一行车站。
@@ -322,6 +350,38 @@ China-Railway-Train-Sim-Kimi/
 - “地图选点”标签页提供的按钮会收起面板进入全屏选点横幅（沿用 `selectingMap` 状态）；无论面板还是横幅模式，预览地图的点击行为一致。`startMapLocation` 的守卫由“必须已进入选点模式”改为“处于新游戏省份预览且已选省份”。
 - 返回省份选择（“更换省份”或关闭面板后重进）会清空上一省的点选回调与车站/线路显示，不保留可误触的旧预览。
 
+### 4.16 世界时钟与昼夜更替
+
+- 顶部菜单栏在 `设置` 和 `视角` 之间新增 `时间`，按钮显示 HH:mm；下拉提供“使用现实时间”“昼夜更替”（右侧打勾）和“时间设置菜单”，头部显示完整本地日期时间。`TimeSettingsDialog.vue` 同时提供两个开关和年/月/日/时/分/秒输入。首次运行或旧设置升级后默认开启“使用现实时间”和“昼夜更替”，因此直接进入游戏就跟随设备现实时钟并自动更替，而不是冻结时间；用户关闭后会保存为显式选择。
+- `src/core/time.ts` 的 `GameTime` 与列车物理循环解耦：现实时间每次 tick 直接对齐系统时钟；手动模式开启昼夜更替时按 `APP_CONFIG.time.dayNightCycleSeconds`（默认 24 真实分钟走完一天，即 60×）推进，关闭后冻结。`App.vue` 每 250 ms tick 并把当前值同步给 `CesiumMap.setGameTime`；驾驶暂停、弹窗打开或页面失焦都不会冻结世界时钟。
+- 联动规则统一由 `normalizeTimeOptions` / `toggleTimeOption` 实现：开启“使用现实时间”自动开启“昼夜更替”；关闭“昼夜更替”自动关闭“使用现实时间”；只开启“昼夜更替”不会强制现实时间。`loadSettings` 读取旧设置时也做同样校正。
+- 现实时间开启时，`TimeSettingsDialog.vue` 的六个时间输入和“现在”按钮全部禁用并显示锁定说明；关闭现实时间后草稿刷新为当前时刻。年份限制在 `APP_CONFIG.time.minYear`–`maxYear`，日期按真实日历校验（含闰年），非法日期不能应用。
+- `CesiumMap.setGameTime` 把时间写入 `viewer.clock.currentTime`，并在初始化时启用 `scene.globe.enableLighting` 与 `dynamicAtmosphereLighting`；太阳、月亮和地球光照由 Cesium 根据该时间推导。时间只影响显示层，不写入 V1 存档，也不改变区段、车站、拓扑、动力学或正式数据。
+- 近地夜间光照：`enableLighting=true` 还不够。Cesium 的 `lightingFadeOutDistance` 默认是 `π/2 × 地球半径`（约 9,985 km），相机距地小于该值时片元着色器执行 `mix(1.0, diffuseIntensity, fade)`，近地 `fade=0` 会强制全亮，导致夜间地表看起来仍是白天。`CesiumMap.initialize` 已把 `lightingFadeOutDistance` 设为 `0`、`lightingFadeInDistance` 设为 `1`，让驾驶室/近地视角保留太阳方向明暗；这不是关闭或未启用 globe lighting。
+- 时间状态保存在 localStorage 的 `timeUseRealTime` / `timeDayNight` / `timeValue` 中；切换开关、应用弹窗和返回主菜单时都会保存当前值。昼夜光照不会改变钢轨、列车、车站等无光照材质的亮度，夜间地面亮度由 Cesium 内置环境项决定。
+- 地图选择页不参与昼夜光照：`App.vue` 监听 `screen`/`map`，在 `screen === 'new'` 时调用 `CesiumMap.setDayNightLighting(false)`（关闭 `globe.enableLighting` 与 `dynamicAtmosphereLighting`），进入驾驶后恢复。原因是夜间现实时间（例如 19:00 后）中国区域会整体落在背光面，整块地图变黑，用户无法看清瓦片和线路；世界时钟本身仍照常前进，昼夜更替只影响驾驶画面。
+
+### 4.17 界面主题：深色 / 浅色 / 跟随系统
+
+- 设置新增“界面外观”，可选 `跟随系统`（默认）/ `浅色` / `深色`，保存为 `GameSettings.theme`，在 localStorage 中对应 `theme` 字段；旧设置没有该字段或值未知时回落到 `system`。主题只影响本机界面，不写入 V1 存档，也不改变动力学、拓扑、相机或地图瓦片。
+- 设计令牌集中在 `src/theme.css`：`:root` 是深色默认值，`:root[data-theme='light']` 整组覆盖为浅色；`src/main.ts` 在 `style.css` 之前导入，`<html data-theme="light|dark">` 决定实际主题。令牌覆盖基础表面（`--bg`/`--panel`/`--surface-1..5`）、文字（`--text`/`--text-soft`/`--text-dim`/`--muted`）、强调色、语义色、遮罩阴影、复合渐变面板（菜单栏/侧栏/行程栏/卡片/下拉/对话框/加载层/toast）、表单控件、制动控件、地图图例、省份示意图和整页背景。
+- 强调色拆成三个角色，避免浅色主题亮绿文字对比度不足：`--accent` 用于文字/描边/图标；`--accent-bright` 用于实心填充背景（主按钮、选中块、状态条）；`--accent-ink` 是填充背景上的文字色。`--accent-soft`/`--accent-faint` 用于半透明选中底，`--accent-line`/`--accent-glow` 用于描边与发光。
+- `src/core/theme.ts` 提供 `ThemeMode`、`resolveTheme`、`systemPrefersDark`、`applyTheme`、`applyThemeMode` 与 `SYSTEM_DARK_QUERY`。`applyTheme` 写入 `document.documentElement.dataset.theme`、`style.colorScheme`，并同步 `<meta name="theme-color">`，让原生滚动条、表单控件和输入框随主题切换。
+- `App.vue` 挂载时创建 `matchMedia('(prefers-color-scheme: dark)')` 监听：只有 `theme === 'system'` 时，系统外观变化才会重新解析并应用；设置里选择固定浅色/深色后立即应用并持久化，系统外观变化不再影响界面。
+- 防首屏闪烁：`index.html` 头部的内联脚本在样式表加载前读取 localStorage 的 `theme` 与 `matchMedia`，先写 `data-theme`、`color-scheme` 和 `theme-color`；因此“跟随系统”时不会先渲染深色再跳成浅色。
+- 界面规则（`src/style.css` 与各组件 scoped style）只允许引用 `src/theme.css` 的令牌，不要写死界面颜色。主题切换只改变 DOM 界面层：Cesium 三维影像、地形与昼夜光照、列车/座舱材质、`RailRenderer` 轨道色，以及 `JunctionMap`/`StationDepartureMap` 的 Canvas 底图与线路配色属于地图数据可视化，不随界面主题变化；这两个二维地图弹窗的外围工具条、图例、按钮和对话框边界仍会切换主题。`ProvinceMap.vue` 的省级行政区划示意图是纯 UI 矢量图，使用 `--schematic-*` 令牌切换深/浅配色。
+- 浅色主题使用中性纯白/灰阶底色（页面、面板、对话框、卡片、下拉和加载层均为 `#ffffff` 或 `#f5f5f5`–`#fafafa` 中性灰，不再带绿色底），绿色只保留在强调文字、描边、按钮填充和选中态上。正文与次要文字进一步加深：`--text #0b0b0b`、`--text-soft #181818`、`--text-dim #272727`、`--muted #4a4a4a`、`--muted-strong #303030`；`--accent` 取 `#35530a`。这些颜色在白色/浅灰表面的 WCAG 对比度均 ≥ 8:1（正文约 19.7:1，`--muted` 约 8.9:1），`--accent-ink` 在 `--accent-bright` 上约 15.3:1。深色主题沿用原视觉。
+- 浅色主题下“选择出发位置”的省份预览第二步不再显示全屏地图遮罩：`--map-shade` 在 `:root[data-theme='light']` 中设为 `none`，且 `App.vue` 只在省份选择第一步渲染 `.map-shade`。旧浅色渐变从左侧约 97% 白、37% 处仍约 90% 白过渡到 70% 处 30% 白，相当于给卫星影像盖一层近白蒙版，在对话框周围形成明显白色光晕并妨碍地图选点。深色主题第一步仍保留原压暗渐变；面板边框与黑色投影不变；主菜单、驾驶 HUD 或道岔/车站始发弹窗不受影响。
+
+### 4.18 铁路数据版本：旧版（默认）/ 新版 OSM 增强
+
+- 设置新增“铁路数据版本”，`GameSettings.railwayData: 'formal' | 'enriched'`，localStorage 字段同名，**默认 `formal` 旧版**；旧设置没有该字段或值未知时同样回落旧版。该设置只影响线路数据来源，不写入 V1 存档，不改变车站、动力学、相机或拓扑规则。
+- 旧版：`data/geojson/` 正式分省 GeoJSON，即此前全部功能使用的数据。新版：`data/enriched/`（33 省增强 GeoJSON + FlatGeobuf 副本 + `provinces_index.json`），按 `osm_id` 回查 Overpass 追加 `maxspeed/electrified/voltage/frequency/gauge/usage/service/tracks/railway:ref`；几何、要素顺序、原 8 字段与派生区段 ID 与旧版完全一致，V1 存档通用。
+- 加载链：`RailwayRepository.loadIndex` 在新版下先读正式索引并尝试合并 `enriched/provinces_index.json`（改 `province.file`、原路径存 `fallbackFile`）；`loadProvince` 依次尝试 **增强 FGB（`enriched/fgb/`）→ 增强/正式 GeoJSON → `fallbackFile` 正式 GeoJSON**，任一级失败静默降级。旧版只读正式 GeoJSON。`fetchBinary` 与 `fetchJson` 共用 20 秒超时和流式下载进度；FGB 解析阶段只上报 0/1，不做增量。
+- FGB 反序列化为与 GeoJSON 相同的 FeatureCollection 形状（`src/data/flatgeobufLoader.ts`）；转换脚本 `data/scripts/convert_fgb.mjs` 在序列化前按全部特征属性键并集补 `null`，否则逐特征独有键会整列丢失。运行时仍是整文件下载 + 主线程解码，不使用 HTTP Range 或内置 R-tree。
+- 运行中切换：设置变更先持久化。驾驶中（`session.running`）只提示“返回主菜单后生效”，不重建仓库；返回主菜单或非驾驶状态下 `GameSession.setRailwayDataSource` 重建 `RailwayRepository` 并清空已加载省份、派生拓扑、限速/电气化缓存，避免新旧数据混用。新版索引不可用时保留旧仓库并提示。
+- HUD 使用 `currentSpeedLimit()` / `currentElectrification()`（按区段缓存）：新版显示 OSM `maxspeed`（纯数字或 `none`，超速 1 km/h 变红，仅警示不改动力学）和线路名后的“· 电气化 25kV AC 50Hz”；旧版没有标签，自然显示“未配置”且无后缀。`gauge/usage/service/tracks/railway:ref` 目前只读入 `RailProperties`，不参与拓扑或界面。
+- 构建：`vite.config.ts` 复制 `enriched/geojson`、`enriched/fgb`、`enriched/provinces_index.json` 到 `dist/data`（约 +247 MB，总数据约 371 MB）；`verify-dist.mjs` 检查 33 个增强 GeoJSON 与 33 个 FGB 及索引存在。检查页仍只用正式数据，不注入 `BinaryFetcher`。
 
 ## 5. GitHub Pages 构建与部署
 
@@ -330,7 +390,7 @@ China-Railway-Train-Sim-Kimi/
 3. workflow 使用 Node 22 和锁文件缓存，执行 `npm ci --no-audit --no-fund` 与 `npm run build`（构建后自动运行 `node scripts/verify-dist.mjs`），上传 `dist`。
 4. `base: './'` 让应用可部署在 `/<仓库名>/`，`assets.ts` 通过 `document.baseURI + import.meta.env.BASE_URL` 解析数据地址。检查页位于嵌套路径，使用注入的 `JsonFetcher` 以 `../../data/` 读取，不沿用主应用 BASE_URL。
 5. `vite-plugin-cesium` 负责 Cesium Workers/Assets/Widgets 等静态资源；不得只复制 JS 而漏掉这些文件。
-6. 自定义 Vite 插件仅复制 `stations.json`、`provinces_index.json`、`geojson/` 和数据说明，并生成 `.nojekyll`。
+6. 自定义 Vite 插件复制 `stations.json`、`provinces_index.json`、`geojson/`、`enriched/geojson/`、`enriched/fgb/`、`enriched/provinces_index.json` 和数据说明，并生成 `.nojekyll`。
 7. 不启用历史路由，刷新不存在服务端路由回退问题。`vite.config.ts` 使用多页面输入：主应用 `index.html` 和检查页 `dev/railway-check/index.html`；`railway-check-html` 在 `order: post` 阶段移除注入检查页的 Cesium CSS/JS，检查页自身不依赖 Cesium。
 8. 已生成并保留 `package-lock.json`；Actions 使用 `npm ci` 和 setup-node 的 npm 缓存，依赖变化时须同步更新锁文件。
 9. 构建后必须直接检查 `dist/index.html` 仍包含 `cesium/Cesium.js`，`dist/dev/railway-check/index.html` 不含 Cesium 标签且资源路径为 `../../assets/...`；再用静态服务器实际打开检查页。`npm run build` 已自动调用 `scripts/verify-dist.mjs` 检查这些条件、33 个分省文件、Cesium 运行时、背景图和 `.nojekyll`。
@@ -380,11 +440,22 @@ Token 集中在 `src/config.ts` 的 `APP_CONFIG.cesiumIonToken`，初始化时�
 | Actions 的 npm 缓存通常要求 lockfile | 已提交 `package-lock.json`，使用 `npm ci` 并启用 setup-node 的 npm 缓存；依赖变化时同步更新锁文件。 |
 | 浏览器关闭时 IndexedDB 异步保存不可靠 | 周期自动保存、后台保存和手动导出共同保障。 |
 | 全屏背景裁切 | 背景图固定 `inset: 0`，1518:1154 原图用 `cover` 居中裁切；边缘可能被裁掉，这是铺满屏幕的预期结果，不是失真。 |
-| 主界面隐藏地球但保留后台加载 | 不能卸载 `MapView` 或停止渲染循环；用不透明背景覆盖，Cesium 继续请求地形和所选地图瓦片。 |
+| 主界面不创建三维地图 | 主菜单不要挂载 `MapView`/`viewer`；首次进入新游戏或读档时才 `ensureMap()` 挂载并等待 `ready`。返回主菜单也不销毁 Viewer，直接复用。不要在菜单预创建或预热 Viewer，也不要在 `MapView` 挂载前调用 `CesiumMap` 的相机/车站/轨道方法。 |
 | `publicDir: false` 下的静态媒体 | 开发由 Vite 根目录静态服务提供；构建需在 `railwayData.closeBundle` 复制 `media/` 到 `dist/media`，运行时用 `mediaUrl()` 解析子路径。 |
+| 世界时钟与物理暂停 | `GameTime` 是独立世界时钟，不随 `session.paused` 或弹窗暂停；现实时间必须如此，手动昼夜更替也沿用同一时钟。不要让暂停逻辑间接冻结 Cesium 的太阳/月亮。 |
+| 时间开关联动 | 开启现实时间必须同时开启昼夜更替；关闭昼夜更替必须同时关闭现实时间。菜单、弹窗和 localStorage 读取都走 `normalizeTimeOptions`，不要在单个组件里另写一套判断。 |
+| 现实时间与手动时间 | 现实时间开启时禁止编辑年月日时分秒；关闭后必须把草稿刷新为当前时刻，避免应用时跳回打开弹窗时的旧时间。 |
 | Cesium 三维高德瓦片 | 高德瓦片按 GCJ-02 索引，直接使用标准 Web Mercator 会偏移约 500 m。必须通过 `gcj02ImageryProvider.ts` 在本地把 WGS84 输出瓦片从 GCJ-02 源瓦片重采样，不能只改 URL 或把未转换影像直接叠在 WGS84 线路上。 |
 | 三维 GCJ-02 自定义 tiling scheme | 自定义 `WebMercatorTilingScheme` 必须同时保持索引、地理矩形和原生纹理坐标一致，Cesium 内部地表渲染对不一致很敏感。本实现保留标准 scheme，只在 `gcj02ImageryProvider.ts` 中替换影像内容；不得在未做真实浏览器回归时改用自定义 tiling scheme。 |
 | 地图瓦片来源切换 | 设置变化只应调用 `CesiumMap.setMapTiles` 增删影像层；Bing 失败回退高德时要保留明确提示，切回高德时必须清除旧失败信息。地形与影像加载互相独立，影像选择不写入存档。 |
+| 界面颜色与主题 | 界面规则只能引用 `src/theme.css` 的语义令牌，禁止在 `style.css` 或 scoped style 中写死深色色值；否则浅色模式会残留深色块。新增面板/弹窗时必须同时检查深色与浅色。 |
+| 强调色对比度 | 浅色主题不能用亮荧光绿作正文/图标色。文字与描边用 `--accent`，实心填充用 `--accent-bright` + `--accent-ink`；不要把同一个令牌同时用于两种角色。 |
+| 主题首屏闪烁 | `index.html` 内联脚本必须在样式加载前按 localStorage + `matchMedia` 写入 `data-theme`；`App.vue` 只在挂载后补应用和监听，不能只靠 Vue 挂载后才设置。内联脚本读取的设置键 `crts-settings` 与主题字段必须和 `src/core/storage.ts` 的 `SETTINGS_KEY` / `GameSettings.theme` 保持一致。 |
+| 跟随系统与固定主题 | 系统外观变化只能影响 `theme === 'system'`；固定浅色/深色时 `matchMedia` 事件必须被忽略。切换设置后立即应用并写入 localStorage，不要要求刷新页面。 |
+| 三维/二维地图配色 | Cesium 影像与光照、列车/座舱材质、轨道颜色、`JunctionMap`/`StationDepartureMap` 的 Canvas 底图与线路配色属于地图数据可视化，不随界面主题切换；不要为浅色模式给卫星底图叠加浅色蒙版或重画线路。 |
+| 新版 FGB 列集合 | FlatGeobuf 列集合由特征集推导，逐特征独有键会整列丢失；转换前必须按全部特征属性键并集补 `null`。运行时把 `null` 当 `undefined`，不得据此判断标签存在。 |
+| 铁路数据版本切换 | 驾驶中只保存设置并提示“返回主菜单后生效”，不得原地重建 `RailwayRepository`：旧仓库仍有位置、拓扑和 HUD 缓存。切换必须重建仓库并清空已加载省份、边界/出口与限速缓存；新版索引不可用时保留旧仓库并提示。 |
+| 新版数据缺失 | 构建必须复制 `enriched/geojson`、`enriched/fgb`、`enriched/provinces_index.json`，否则 `verify-dist` 失败；运行时逐级回退正式数据并保持默认旧版，不得让新版缺失阻断启动。 |
 
 ## 8. 数据检查结果
 
@@ -456,9 +527,10 @@ D:/APPS/miniconda3/python.exe data/scripts/verify_outputs.py
 - 车站名录中的直辖市“市 + 区/县”由 `address` 文本前导部分解析，并非独立区县字段；当前 123 个直辖市车站均可解析，但地址格式变化或缺失时会回退为只显示一次市名。不在搜索、存档或拓扑中使用该解析结果。
 - 车站始发没有官方正线/侧线、站场、股道或信号数据：线路快照只列车站 1.5 km 内最近 240 条 OSM 区段，最近线路不一定是正线；线路重叠时图上可能难以区分，需要放大或改用最近线路快捷出发。
 - 上行/下行无法从数据判定，界面只显示地理方向（如“向东北”），不声称真实行别；方向只决定初始朝向。
-- 车站线路图依赖高德卫星/街道在线瓦片（GCJ-02），离线或服务不可用时保留已配准的线路并提示；未内置离线瓦片包，也没有股道/站台标注。支持单指拖动平移和双指捏合缩放，未实现双指旋转、惯性滑动或双指单独平移。
-- 三维地图默认使用高德卫星在线瓦片，依赖 `webst`/`webrd` 服务；离线或服务不可用时显示基础地球并提示，不内置离线瓦片包。带路网选项由 style=6 卫星底图 + style=8 透明道路/标注叠加层组成，两层都依赖在线服务；Bing 仍经 Cesium ion，连接超时（12 秒）会自动临时回退高德卫星。
-- 三维高德 GCJ-02 配准采用每瓦片局部平移近似：10 级以下直接使用同索引源瓦片（最多约 2 px 偏差），10 级及以上按瓦片中心重采样，瓦片内部残差远小于一个高缩放像素。它不是官方测绘纠偏服务，不应用于正式测量、信号定位或安全决策。
+- 车站线路图依赖高德卫星/街道（GCJ-02）、百度街道（BD-09MC）和 ArcGIS 街道（WGS84）在线瓦片，离线或服务不可用时保留已配准的线路并提示；未内置离线瓦片包，也没有股道/站台标注。支持单指拖动平移和双指捏合缩放，未实现双指旋转、惯性滑动或双指单独平移。
+- 三维地图默认使用高德卫星在线瓦片，依赖 `webst`/`webrd` 服务；可选百度卫星（`maponline*.bdimg.com`，BD-09MC 配准）、ArcGIS 卫星（`server.arcgisonline.com`，WGS84）和 Bing；离线或服务不可用时显示基础地球并提示，不内置离线瓦片包。带路网选项由 style=6 卫星底图 + style=8 透明道路/标注叠加层组成，两层都依赖在线服务；Bing 仍经 Cesium ion，连接超时（12 秒）会自动临时回退高德卫星。
+- 百度瓦片使用百度自有金字塔（zoom z 分辨率 2^(18-z) m/px，x 自本初子午线、y 自赤道），与标准 2^z Web Mercator 完全不同；2026-12-04 已按百度瓦片下载器（`scale = 2^(18-z)`）与火星科技 Leaflet 插件交叉验证，并在 8062 + headless Chromium 中实图确认青海百度街道瓦片与线路对齐。百度域名仅 `maponline0`–`maponline3` 可解析；z19 需要 5×5 源瓦片拼接，故 `BD09_TILE_MAX_ZOOM` 取 18（3×3 以内）。百度对非浏览器/高频请求可能返回空白占位瓦片，表现为地图发白或出现深色条带，属服务端行为，应用侧只在单块输出瓦片内容忍部分源瓦片失败。
+- 三维高德 GCJ-02 配准采用每瓦片局部平移近似：10 级以下直接使用同索引源瓦片（最多约 2 px 偏差），10 级及以上按瓦片中心重采样，瓦片内部残差远小于一个高缩放像素。百度 BD-09MC 不使用同索引快路径，所有级别都按目标瓦片四角映射到百度网格后拼接源瓦片（y 行需要翻转），瓦片内部残差远小于一个高缩放像素。两者都不是官方测绘纠偏服务，不应用于正式测量、信号定位或安全决策。
 - 本地 Canvas 纠偏会增加每个输出瓦片的源图加载和解码开销（高缩放通常 1–4 张源瓦片，源图缓存 192 张），并在极弱设备上占用额外内存；影像瓦片错误不会阻断驾驶，但可能暂时显示基础地球或上一级影像。
 - 30×/50× 倍速下坡度采样、邻省预载和自动保存按真实时间节流，长距离高速行驶时地形坡度滞后；倍速不改变动力学模型和真实铁路纵断面边界。50× 受每帧 300 步、最大 100 ms 帧差限制，低于 10 fps 时不能保持满速。
 - 失焦/切后台不自动暂停驾驶（2026-11-15 起）：`window.blur`/`document.hidden` 只释放按住的牵引增减、空格制动和鸣笛，牵引级位保留；`P`/`Esc`、设置/操作说明/存档弹窗、分岔、线路中断和 Cesium 渲染错误仍会暂停。标签页被隐藏或被浏览器判定为完全遮挡时，浏览器会暂停 `requestAnimationFrame`，物理循环停在原处，返回后按单帧最大 100 ms 继续，不补算后台时间；若窗口仍可见（例如并排显示或仅失去焦点），列车会按当前牵引级位继续运行。后台节流策略由浏览器决定，应用没有后台定时补算。
@@ -478,9 +550,16 @@ D:/APPS/miniconda3/python.exe data/scripts/verify_outputs.py
 - 全国数据可选不等于每个任意方向都可连续通行。新疆真实几何检查在 1,123.225 m 遇到孤立端点，最近其他铁路约 4.697 m，超过 2 m 容差，不擅自补线。
 - 主界面背景使用用户提供的单张静态铁路示意图（`04-trunk-lines.png`，我国铁路干线的分布），只作装饰，不代表当前路网、时刻或拓扑；图片随构建打包，离线可用，但不会随正式数据更新。
 - 主界面背景为单张图全屏 `cover`，按原图比例居中裁切；左侧保留横向深色渐变，移动端使用更重的暗色遮罩。
-- 主界面只是用不透明背景盖住 Cesium 地球，Viewer 仍在后台渲染并请求影像/地形瓦片；这不是“关闭三维地图”，GPU/网络占用仍存在，后台服务失败时仍会在开始页显示错误提示。
+- 主界面不再创建 Cesium Viewer，首次“新游戏/继续游戏/读档”才会挂载并初始化，期间显示“正在初始化三维地图…”；这是一次性冷启动，网络慢或设备弱时可能停留数百毫秒到数秒。返回主菜单保留 Viewer 继续渲染（不销毁，便于复用），所以第二次进入没有冷启动。生产构建的 `Cesium.js` 仍由 `vite-plugin-cesium` 在页面加载时注入，主菜单节省的是 Viewer/场景、渲染循环、影像/地形请求，不是 Cesium 运行时脚本本身的下载。
+- 首次进入新游戏时 Viewer 与省份线路数据并行初始化；选择省份会等待地图就绪后才绘制省级预览，因此“正在准备地图预览”可能比数据下载停留更久。地图初始化失败时停在当前页面并保留“重试地图”入口，不会带着未初始化的地图进入驾驶；`ensureMap()` 返回 false 时各入口会提示而不继续。
 - 新游戏两步流程中，省份预览地图的单击会直接吸附出发（5 km 内无线路则仅提示，不进入驾驶），没有额外的二次确认；缩放/平移使用拖动，不会触发选点，但快速单击地图仍可能误触发。省份网格不显示无坐标车站，省份检索也不包含 `pending_stations`。已有省份数据在会话内累积，切换省份只是新增加载，不会卸载旧省数据。
 - 三维车站站名标注只覆盖 `stations.json` 的有坐标记录：驾驶时仅创建 20 km 内最多 120 个实体，14 km 内最多 60 个不重叠标签；省域视图和密集站场会主动隐藏部分站名，因此不能据此判断站场全貌。标签高度为地形表面上方 30 m（`RELATIVE_TO_GROUND`，地形未加载时按椭球面），不代表站台、股道、行别或信号；标签屏幕防重叠投影复用 `globe.getHeight` 的当前已加载地形高度，地形瓦片未加载区域可能出现短暂投影偏差。站名统一补一次“站”，字号 16 px；圆点与站名共用同一距离透明度带，接近 14 km 时二者同步淡出。相机后方和屏幕外的站点不显示标签；标签防重叠以估算字宽为准，边缘可能有数像素误差；按 2 km 位移刷新在 50× 高速驾驶时可能出现短暂标签更新延迟。
+- 世界时钟独立于列车物理：`GameTime` 按真实时间推进，现实时间严格跟随系统时钟，手动昼夜更替按 60×（24 真实分钟一天）；暂停、打开设置/时间弹窗或失焦都不会冻结。关闭昼夜更替只冻结时钟，不代表关闭 Cesium 光照。
+- Cesium 昼夜光照只作用于地球影像/地形、天空和太阳/月亮；钢轨、列车、车站等使用无光照材质，夜间不会同步变暗。夜间地面亮度由 Cesium `enableLighting` 的内置环境项和地面大气共同决定，不是绝对纯黑；不模拟真实天文、月相、时区偏移或日落色温；模拟倍速也不会额外加快世界时钟。
+- 时间设置保存在 localStorage，不写入 V1 存档；同一浏览器内的所有行程共享世界时钟，读档不会恢复存档时的时刻。默认跟随设备本地时区（用户所说的“现实北京时间/设备时间”）；设备时区不是 Asia/Shanghai 时，显示和光照按设备时区解释，切换系统时区后随之变化。
+- 界面主题偏好同样只保存在本机 localStorage，不写入 V1 存档，也不随浏览器/设备同步；换设备或清除站点数据后回到“跟随系统”。没有手动自定义强调色、高对比度模式或为地图单独设置主题的入口。
+- 主题只切换 DOM 界面；三维影像/地形/光照、列车与座舱材质、二维地图 Canvas 的底图与线路配色保持数据可视化原样。浅色模式下卫星底图和线路仍使用高对比暗色叠加，这属于地图可读性取舍，不是遗漏。
+- `prefers-color-scheme` 由浏览器/操作系统提供；不支持该媒体查询的旧环境按深色处理。跟随系统只响应系统外观变化，不探测省电模式或强制深色网站设置。
 
 ## 10. 后续开发流程
 
@@ -1058,3 +1137,217 @@ D:/APPS/miniconda3/python.exe data/scripts/verify_outputs.py
 - 根因：省级路径按数组顺序绘制，悬停省的高亮描边只有 1 px，后绘制的相邻省份填充会盖住共享边界的一部分；北京/天津等嵌入河北的边界尤其明显。
 - 改动 `ProvinceMap.vue`：在所有基础省级路径之后、省名标签之前增加一个仅用于悬停的顶层路径 `province-hover-outline`，直接复用当前悬停省的 `d` 与 `evenodd` 填充规则，绘制完整填充和 1.5 px 荧光描边；设置 `pointer-events: none`，命中仍由原路径负责。基础路径的 `.hovered` 样式限制为 `selectable`，禁用省份不再误高亮。
 - 验证：`npm test` 26 文件、157 项全部通过；`npm run build` 通过（含 `verify:dist`）。1440×900 悬停河北、北京、甘肃、四川、广东等，顶层高亮路径均存在，河北与北京/天津的共享边界及四川东侧边界完整显示；点击/选省仍由原路径处理；控制台无应用错误。正式数据、拓扑、动力学和存档 V1 未修改。
+
+### 2026-11-29 — 顶部“时间”菜单与世界时钟/昼夜更替
+
+- 用户要求：在顶部“设置”和“视角”之间增加“时间”；下拉含“使用现实时间”“昼夜更替”（右侧打勾）和“时间设置菜单”；设置弹窗可选年月日时分秒并再次提供两个开关；现实时间开启时锁定手动时间；开启现实时间自动开启昼夜更替，关闭昼夜更替自动关闭现实时间。
+- 新增 `src/core/time.ts`（`GameTime`、`normalizeTimeOptions`/`toggleTimeOption`、日期校验与格式化）和 `src/components/TimeSettingsDialog.vue`；`DrivingHud.vue` 增加时间菜单、HH:mm 时钟和 ✓ 状态；`App.vue` 每 250 ms 推进并持久化世界时钟；`CesiumMap.ts` 启用 globe lighting 并在 `setGameTime` 中写入 `viewer.clock.currentTime`；`config.ts` / `storage.ts` 增加 `timeUseRealTime`、`timeDayNight`、`timeValue` 及读取校正；`style.css` 增加菜单/弹窗样式和 390/360/320 px 菜单栏收紧规则。
+- 联动：开启现实时间 ⇒ 昼夜更替；关闭昼夜更替 ⇒ 现实时间关闭；单独开启昼夜更替不强制现实时间。弹窗内现实时间开启时六个时间输入和“现在”按钮禁用；关闭后草稿刷新到当前时刻。昼夜更替默认 60×（24 真实分钟一整天），也可手动设置时间后静止查看任意时刻光照。
+- 验证：`npm test` 27 文件、168 项全部通过（新增 `tests/time.test.ts` 11 项）；`npx vue-tsc --noEmit` 和 `npm run build`（含 `verify:dist`）通过。8062 开发服务器 + headless Chromium 实测：时间菜单位于“设置”和“视角”之间；两项开关的 ✓ 与 `aria-checked` 同步；开启现实时间自动勾选昼夜更替且六个字段全部 disabled；关闭现实时间解锁、关闭昼夜更替自动关闭现实时间；设置 2026-12-31 23:59:58 后 HUD 显示 23:59，持久化 `timeValue` 对应正确；开启昼夜更替 2.2 秒后时钟从 23:59 推进到 00:02（60×）；localStorage 写入矛盾值后重载，读取归一化为现实时间+昼夜更替。1440/1024/820/640/390/360/320 px 下菜单与弹窗均无横向溢出（320 px 菜单栏另设 340 px 断点）。正式数据、拓扑、动力学、相机和 V1 存档未修改。
+
+### 2026-11-29 — 浅色模式 UI 与跟随系统主题
+
+- 用户要求：加入浅色模式 UI，可在设置中选择 UI 模式，默认跟随系统决定深色/浅色。
+- 新增 `src/theme.css`：`:root` 为深色默认令牌，`:root[data-theme='light']` 覆盖为浅色；令牌覆盖基础表面、文字、强调色、语义色、遮罩阴影、复合渐变面板（菜单栏/侧栏/行程栏/卡片/下拉/对话框/加载层/toast）、表单控件、制动控件、地图图例、省份示意图和整页背景。强调色拆为 `--accent`（文字/描边）、`--accent-bright`（实心填充）和 `--accent-ink`（填充上的文字）。
+- 新增 `src/core/theme.ts`：`ThemeMode`、`resolveTheme`、`systemPrefersDark`、`applyTheme`、`applyThemeMode`、`SYSTEM_DARK_QUERY`；`applyTheme` 同步 `data-theme`、`color-scheme` 与 `<meta name="theme-color">`。
+- `src/config.ts` 的 `GameSettings` / `DEFAULT_SETTINGS` 增加 `theme: 'system'`；`src/core/storage.ts` 对旧设置和未知值回落到 `system`；`SettingsPanel.vue` 增加“界面外观”下拉（跟随系统（默认）/浅色/深色）；`App.vue` 挂载时监听系统外观 `change`，只有“跟随系统”实时切换，固定浅/深色立即应用并写入 localStorage；`index.html` 增加样式加载前的内联主题脚本，避免浅色模式先闪深色。
+- 全局 `src/style.css` 以及 `ProvinceMap.vue`、`JunctionMap.vue`、`StationDepartureMap.vue`、`StationDepartureDialog.vue`、`MapView.vue`、`SettingsPanel.vue` 的界面颜色全部改为引用主题令牌；`JunctionMap` / `StationDepartureMap` 的 Canvas 底图与线路配色属于地图数据可视化，保持原样。首页背景遮罩、省份示意图、驾驶 HUD、设置/存档/时间弹窗、道岔与车站始发弹窗、加载层和 toast 均随主题切换。
+- 验证：`npm test` 28 文件、176 项全部通过（新增 `tests/theme.test.ts` 5 项，`tests/storage.test.ts` 增加 3 项主题迁移/保存断言）；`npm run build`（vue-tsc + Vite + verify:dist）通过。8062 开发服务器 + Firefox 136 headless WebDriver BiDi 实测：无保存偏好时按系统外观渲染；通过 `script.addPreloadScript` 注入可控 `matchMedia` 后，系统外观在 light/dark 间变化时 `data-theme` 实时切换；设置下拉三项为“跟随系统（默认）/浅色/深色”，选深色后界面立即变深并写入 localStorage，之后系统外观变化不再影响固定深色；改回跟随系统后恢复系统外观，重载后偏好保持。BiDi 截取开始页、设置弹窗、省份选择、省份预览、车站始发弹窗、驾驶 HUD 的深/浅两套画面并做像素统计与计算样式审计：浅色主题下菜单栏/控制栏/行程栏/面板均为浅色，排除三维地图、二维地图 Canvas、首页背景图与加载遮罩后，浅色页面无 >2000 px² 的深色残留；深色页面无 >2000 px² 的浅色残留。浅色令牌 `--text` #17200f、`--bg` #eef1e9，深色 `--text` #f5f6f2、`--bg` #101210；正文、次要文字、强调色在浅色表面 WCAG 对比度 ≥4.5（`--muted` 最终取 #626c59，约 4.8:1），`--accent-ink`/`--accent-bright` 约 12.7:1。正式数据、拓扑、动力学、相机和 V1 存档未修改。
+
+### 2026-11-29 — 浅色主题对比度增强与纯白中性底色
+
+- 用户反馈：浅色模式下许多文字偏灰、对比度不足，阅读困难；背景带绿色调，也影响阅读，要求背景尽量改为纯白。
+- 调整 `src/theme.css` 的浅色令牌：页面/面板/对话框/卡片/下拉/加载层改为纯白或中性灰（`--bg`、`--panel`、`--panel-solid`、`--dialog-bg` 等为 `#ffffff`，`--surface-1..5` 为 `#e9e9e9`–`#f7f7f7`），移除原有米绿/浅绿底色；首页渐变遮罩、地图遮罩和省份示意图背景同步改为中性白/灰。
+- 加深浅色文字：`--text #0b0b0b`、`--text-soft #181818`、`--text-dim #272727`、`--muted #4a4a4a`、`--muted-strong #303030`；`--accent #35530a`、`--accent-ink #0d1500`、`--accent-bright #d8f56e`；语义色 `--danger #9f170f`、`--warning #6b4300`。正文在白色表面约 19.7:1，`--muted` 约 8.9:1，强调色约 8.8:1，均远高于 WCAG AA 4.5:1。
+- `<meta name="theme-color">` 的浅色值由 `#eef1e9` 改为 `#ffffff`（`src/core/theme.ts`、`index.html` 内联脚本），`tests/theme.test.ts` 同步断言；深色主题配色不变。
+- 验证：`npm test` 28 文件、176 项全部通过；`npm run build`（vue-tsc + Vite + verify:dist）通过。8062 + Firefox 136 headless WebDriver BiDi 复测浅色开始页、设置弹窗与省份预览，计算样式审计显示浅色面板背景为 `rgb(255, 255, 255)`，排除三维地图/首页背景图/加载遮罩后无 >2000 px² 的深色残留；对可见文字元素按最近不透明祖先背景计算实际对比度，全部 ≥8:1（仅禁用态/装饰性文字除外）。正式数据、拓扑、动力学、相机和 V1 存档未修改。
+
+### 2026-11-29 — 默认同步现实时间并自动开启昼夜更替
+
+- 用户要求：直接进入游戏时默认自动开启时间更替，并与现实北京时间（设备时间）同步，而不是冻结时间。
+- 修改 `src/config.ts`：新增 `SETTINGS_VERSION = 2`；`DEFAULT_SETTINGS.timeUseRealTime` 与 `timeDayNight` 改为 `true`，`timeValue` 仍取当前时间；`GameSettings` 增加 `settingsVersion`。
+- 修改 `src/core/storage.ts`：读取旧设置（无 `settingsVersion` 或 `< 2`）时迁移为 `timeUseRealTime=true`、`timeDayNight=true`，保证已有浏览器缓存也立即同步现实时间；已写入 v2 的设置尊重用户显式关闭，但仍校正两项联动；返回值统一带 `settingsVersion: 2`，后续保存会记住用户的关闭选择。
+- 验证：新增 `tests/storage.test.ts` 3 项世界时钟设置迁移用例；`npm test` 28 文件、179 项全部通过；`npx vue-tsc --noEmit` 与 `npm run build`（含 `verify:dist`）通过。8062 + headless Chromium 清空 localStorage 后直接进入驾驶，时间菜单两项均显示 ✓，Cesium `clock.currentTime` 与设备时间一致并随现实时间推进；旧设置（无 `settingsVersion`）重载后同样迁移为现实时间+昼夜更替。正式数据、拓扑、动力学、相机和 V1 存档未修改。
+
+### 2026-11-29 — 修复夜间地表仍按白天亮度渲染
+
+- 用户反馈：夜间进入驾驶后地表仍然很亮，怀疑没有开启 Cesium globe lighting。
+- 运行时核对：`viewer.scene.globe.enableLighting` 为 `true`，`sunDirectionWC` 与列车所在位置的地表法线点积约 `-0.70`（南京附近、设备时间 20:32，太阳高度约 -44°），确实是夜间；`scene.light` 为 `SunLight`、`clock.currentTime` 也正确。
+- 根因：Cesium `Globe.lightingFadeOutDistance` 默认 `π/2 × 地球半径`（约 9,985 km）、`lightingFadeInDistance` 默认 `π × 地球半径`。片元着色器在相机距地小于 fadeOut 时把 `diffuseIntensity` 从实际昼夜值 `mix` 到 `1.0`；驾驶室离地几十米，`fade=0`，因此夜间也被强制按全亮渲染。这是 `enableLighting=true` 仍亮的真正原因。
+- 修改 `src/map/CesiumMap.ts`：初始化时把 `globe.lightingFadeOutDistance` 设为 `0`、`lightingFadeInDistance` 设为 `1`，使近地/驾驶室视角继续使用太阳方向的昼夜明暗；保留 `enableLighting=true` 和 `dynamicAtmosphereLighting=true`，未改用 CSS 遮罩。
+- 验证：`npm test` 28 文件、179 项全部通过；`npx vue-tsc --noEmit` 与 `npm run build`（含 `verify:dist`）通过。8062 + headless Chromium 运行时确认 `enableLighting=true`、`lightingFadeOutDistance=0`、`lightingFadeInDistance=1`，夜间时钟和太阳方向正确。headless SwiftShader 无法输出可信三维画面，实际夜间明暗需在可见浏览器复核。正式数据、拓扑、动力学、相机和 V1 存档未修改。
+
+### 2026-11-29 — 省份文字不再随缩放自动隐藏
+
+- 用户要求：始发界面中国地图的省份文字不要依据放大倍数自动隐藏。
+- 改动 `ProvinceMap.vue`：删除 `labelVisible` 和标签组的 `v-show`，33 个省份标签始终渲染；`labelPosition` 只在文字框与当前视野相交时把文字收进视野，完全在视野外的标签交给 SVG viewBox 自然裁切，不再用 JS 按缩放倍数隐藏。横向内收边距增加 `6 / zoom`，避免“山东”等贴边标签只露出一个字。
+- 验证：`npm test` 28 文件、179 项全部通过；`npm run build` 通过（含 `verify:dist`）。1440×900 在 2×、4×、约 8× 下标签总数均为 33、显示数均为 33；2× 的青海/广东/上海、8× 的山东均完整显示，未出现半截省名；控制台无应用错误。正式数据、拓扑、动力学和存档 V1 未修改。
+
+### 2026-12-02 — 接入 neo 新版线路数据并提供“旧版/新版”设置
+
+- 用户要求：把 neo 分支的增强线路数据加入 drive，并在设置里选择新版或旧版铁路数据，默认旧版。
+- 数据：从 `neo` 提取 `data/enriched/`（33 省增强 GeoJSON、33 个 FlatGeobuf、覆盖率索引）与 `enrich_osm_tags.py` / `convert_fgb.mjs` / `merge_enriched_index.py`；正式 `data/geojson/` 未改动。新增依赖 `flatgeobuf ^4.6.1` 与 `@types/geojson`，锁文件同步。
+- 设置：`GameSettings.railwayData: 'formal' | 'enriched'`（默认 `formal`），`loadSettings` 对缺失/未知值回落旧版；`SettingsPanel.vue` 新增“铁路数据版本”选择项，切换立即保存。
+- 运行时：`RailwayRepository` 增加 `source`，旧版只读正式 GeoJSON；新版先合并 `enriched/provinces_index.json`，再按“增强 FGB → 增强/正式 GeoJSON → 正式回退”加载，`fetchBinary` 支持流式下载进度，FGB 解码复用 `flatgeobufLoader.ts`。`GameSession.setRailwayDataSource` 在非驾驶状态重建仓库并清空已加载省份与限速/电气化缓存；驾驶中切换延后到返回主菜单；`newGame`/读档前等待排队中的切换。HUD 增加限速/超速警示与电气化后缀，旧版因无标签自然显示“未配置”。
+- 构建：`vite.config.ts` 复制 `enriched/geojson`、`enriched/fgb`、`enriched/provinces_index.json`；`verify-dist.mjs` 校验 33+33 个文件和索引；`data/README.md` 增加第八节说明来源、许可与限制；`.gitignore` 排除抓取缓存/日志/索引分片。
+- 验证：`npm test` 29 文件、188 项全部通过（新增 6 项数据版本加载链/切换保护、3 项设置迁移）；`npx vue-tsc -b` 通过；`npm run build`（含 `verify:dist`）通过，`dist/data` 约 373 MB；FGB 解码抽检北京 11,986 要素与增强 GeoJSON 完全一致。headless Chromium 实测：默认旧版选省只请求正式 GeoJSON、HUD 限速“未配置”；切新版后请求增强索引与 FGB，从南京南始发后 HUD 显示“限速 80”、线路“未识别轨道 · 电气化 25kV AC 50Hz”。未提交、未推送，工作区仍有其他会话的未提交改动。
+
+### 2026-12-03 — 浅色“选择出发位置”取消地图白色遮罩
+
+- 用户反馈：浅色模式下选择出发位置对话框周边的白色光晕严重影响查看地图，要求取消该界面内的白色阴影光晕。
+- 根因：`App.vue` 在 `screen === 'new'` 时渲染全屏 `.map-shade`，浅色主题的 `--map-shade` 是从左侧 97% 白、37% 处 90% 白过渡到右侧 30%/42% 白的全屏渐变；面板只盖住其中一部分，白色仍从面板边缘向外扩散，卫星影像整体被洗白。
+- 改动 `src/theme.css`：`:root[data-theme='light']` 的 `--map-shade` 改为 `none`；深色主题的暗色渐变、面板边框与黑色投影及其余主题令牌不变。该遮罩只用于新游戏界面，不影响开始菜单、省份选择第一步、驾驶 HUD 或道岔/车站始发弹窗。
+- 验证：`npm test` 29 文件、188 项全部通过；`npm run build`（vue-tsc + Vite + verify:dist）通过。8062 开发服务器 + headless Chromium 实测：浅色面板下 `.map-shade` 计算样式为 `none`；用彩色渐变模拟地图时面板周围和右侧无白色罩层，地图原色可见；临时恢复旧渐变可重现用户截图中的整体洗白与面板四周白色光晕；深色主题仍为原 `linear-gradient(...)` 压暗遮罩。正式数据、拓扑、动力学、相机与 V1 存档未修改。
+
+### 2026-12-03 — 省份预览改为左 40% 面板 + 右 60% 地图
+
+- 用户要求：电脑版选择出发位置页面左 40% 全面显示对话框，右侧 60% 显示地图；对话框不再浮在地图背景上。
+- 改动：`NewGamePanel.vue` 第二步增加 `split-map-mode` 类；`src/style.css` 在 ≥960 px 时让面板占满左 40% 屏高、独立面板（`--panel-solid` + 右侧分隔线、去掉浮层投影），右侧 60% 完整留给 Cesium；`App.vue` 只在省份选择第一步渲染 `.map-shade`。≤960 px 回退为原浮层面板，移动端不受影响。车站搜索、地图选点与地图点选交互不变。
+- 验证：8062 + headless Chromium 1848×914 实测面板矩形 `0,0,739×914`（40% 宽、全高），`.map-shade` 不存在；右侧 60% 与最右边缘像素均为地图原色（彩色渐变模拟下 `rgb(240,160,96)`/`rgb(96,75,62)`），左面板为纯白/深色主题底色。900×700 回退为 `left:24, width:410` 的浮层面板。正式数据、拓扑、动力学、相机与 V1 存档未修改。
+
+### 2026-12-03 — “选择出发位置”改用高德矢量街道瓦片
+
+- 用户要求：选择出发位置页面地图瓦片改为高德普通矢量地图，而非当前的高德卫星。
+- 改动：`App.vue` 增加 `mapTilesForScreen`，`screen === 'new'` 时固定传给 `MapView` 的瓦片为 `amap-street`，其余页面继续使用 `settings.mapTiles`；设置中切换瓦片时按当前屏幕重算，不重建 Viewer 或存档。全局默认瓦片（`amap-satellite`）与设置选项不变。
+- 验证：8062 + headless Chromium 注入 `mapTiles: 'amap-satellite'` 后进入省份选择，`MapView` 内部瓦片值为 `amap-street`；关闭面板返回主菜单后恢复为 `amap-satellite`。正式数据、拓扑、动力学、相机与 V1 存档未修改。
+
+### 2026-12-03 — 主菜单按钮改三行并移除介绍文字
+
+- 用户要求：电脑版主界面删除“驶上真实中国铁路网络。全国选站出发，沿原始铁路自由探索。”介绍文字；按钮由两行改为三行——第二行一行两个按钮（左边“存档管理”、右边“继续游戏”），第三行为“游戏设置”按钮，并删掉按钮下方原有的“存档管理/游戏设置”文字链接。
+- 改动：`StartMenu.vue` 移除 `.hero-description` 段落，新增 `.menu-row` 容器（存档管理 + 继续游戏等宽并排，继续游戏保留“恢复最近进度/暂无有效存档”小字），“游戏设置”独立成第三行按钮；`src/style.css` 将 `.menu-actions` 改为 `flex` 纵向容器（gap 10px）、新增 `.menu-row` 等分布局，移除 `.hero-description`/`.secondary-actions` 规则及 600 px 移动端描述文字规则；`src/theme.css` 删除已无引用的 `--start-description` 令牌（深/浅色各一处）。事件绑定不变（`@saves`/`@settings`/`@continue`），App.vue 无需改动。
+- 验证：`npx vue-tsc -b` 类型检查通过；`npm run build`（vue-tsc + Vite + verify:dist）通过。正式数据、拓扑、动力学、相机与 V1 存档未修改。
+
+### 2026-12-03 — 主菜单删除眉标行并整体上移大标题
+
+- 用户要求：删掉“真实地理 · 自由驾驶”眉标行，把大标题“国铁列车驾驶模拟器”整体上移。
+- 改动：`StartMenu.vue` 移除 `.eyebrow` 段落（`<p class="eyebrow"><span /> 真实地理 · 自由驾驶</p>`）；`src/style.css` 将 `.hero-copy` 由 `padding: 40px 0` 改为 `0 0 40px`（≤600 px 为 `0 0 20px`），删除 `.hero .eyebrow`/`.hero .eyebrow span` 两条规则；`src/theme.css` 删除已无引用的 `--start-eyebrow` 令牌（深/浅色各一处）。`.eyebrow` 基础类仍被设置/存档/始发/道岔等面板使用，保留。
+- 验证：`npx vue-tsc -b` 与 `npm run build`（含 verify:dist）通过。正式数据、拓扑、动力学、相机与 V1 存档未修改。
+
+### 2026-12-03 — 按钮组上移、标题间距收紧并去掉垂直居中
+
+- 用户要求：四个按键位置太下方，标题与按键间距稍微小一点，标题位置再高一点。
+- 根因：`.hero` 的 `margin: auto` 把整个内容块在剩余高度里垂直居中，导致按钮组整体偏下。
+- 改动：`src/style.css` 的 `.hero` 由 `margin: auto` 改为 `margin: 0 auto`（仅水平居中，内容块贴顶排列），`padding-top` 由 `9vh` 依次收紧到 `28px` 再改为 `24px`；`h1` 的 `margin-bottom` 由 `48px` 收紧到 `20px`（约 1 行空行）。
+- 验证：`npx vue-tsc -b` 与 `npm run build`（含 verify:dist）通过。正式数据、拓扑、动力学、相机与 V1 存档未修改。
+
+### 2026-12-03 — 大标题上移并与按钮组保持 1–2 行空行
+
+- 用户要求：大标题继续上移，且与下面按钮组保持 1–2 行空行距离。
+- 改动：`src/style.css` 的 `.hero` 由 `align-items: center` 改为 `flex-start` 并加 `padding-top: 9vh`，内容块顶部上移约视口高 9%；`h1` 增加 `margin-bottom: 48px`（约 1–2 行空行），按钮组不再紧贴标题。`.hero-copy` 保持 `padding: 0 0 40px`（≤600 px 为 `0 0 20px`）。
+- 验证：`npx vue-tsc -b` 与 `npm run build`（含 verify:dist）通过。正式数据、拓扑、动力学、相机与 V1 存档未修改。
+
+### 2026-12-03 — 修复移动端主菜单按钮文字换行
+
+- 用户反馈：移动版主页面按钮显示存在问题。
+- 根因：≤600 px 时第二行仍把“存档管理”和“继续游戏”左右并排，每个按钮仅约 133–168 px；按钮内“继续游戏”和右侧“暂无有效存档/恢复最近进度”无法单行容纳，在 375 px 下即被压成两行，320 px 下每行只剩两三个字。横屏矮窗口（如 844×390）下按钮组还会超出 `.hero` 并被底部版权栏遮住。
+- 改动 `src/style.css`：≤600 px 时 `.menu-row` 改为纵向排列，“存档管理”“继续游戏”各占一整行（共四行全宽按钮），按钮高度 54 px、内边距 18 px，`.menu-actions` 间距 8 px；≤560 px 高度时收紧头部、标题和按钮（高度 44 px），允许 `.start-screen` 纵向滚动并给 `.hero` 使用 `flex: 1 0 auto`，防止横屏/矮窗口下按钮被底部栏遮挡。桌面三行布局与事件绑定不变。
+- 验证：8062 + headless Chromium 在 390×844、375×667、360×640、320×568 下实测四个按钮均单行、无横向溢出、按钮组底部 461.5 px 未触及页脚；844×390 横屏下四个按钮单行显示且按钮组底部 319.6 px、页脚从 346 px 开始，不再重叠；320×480 下页面可纵向滚动 31 px，按钮全部可达。`npm test` 29 文件、188 项通过，`npm run build`（含 verify:dist）通过。正式数据、拓扑、动力学、相机与 V1 存档未修改。
+
+### 2026-12-03 — 设置新增“开发者选项”并迁入地图瓦片
+
+- 用户要求：在设置中加入“开发者选项”，把地图瓦片的选择相关内容全部放入开发者选项。
+- 改动 `SettingsPanel.vue`：新增 `<details class="developer-options" open>`，标题为“开发者选项”，默认展开、可收起；原“三维地图瓦片”下拉及其 GCJ-02/页面覆盖说明整体移入该组，位置调整到“轨道显示范围”之后、“键盘操作”之前。移入时补充“选择出发位置页面固定使用高德矢量街道地图”的当前行为说明。`src/style.css` 增加 `.developer-options` 分组标题、分隔线和行间距样式；桌面与 ≤600 px 移动端均沿用原瓦片选择控件样式。
+- 验证：8062 + headless Chromium 实测设置面板存在“开发者选项”折叠组且默认 `open`，组内包含唯一的 `select[aria-label="三维地图瓦片"]`（四项选项），组外无 `.map-tile-setting`；切到“高德街道”后选择值与 localStorage `mapTiles` 同步更新；375×667 移动端组内控件纵向堆叠、无横向溢出。`npm test` 29 文件、188 项通过，`npm run build`（含 verify:dist）通过。正式数据、拓扑、动力学、相机与 V1 存档未修改。
+
+### 2026-12-03 — 车站选择界面底图加入开发者选项
+
+- 用户要求：车站选择界面的地图底图瓦片设置也加入开发者选项，支持高德卫星或高德矢量。
+- 改动：`src/config.ts` 新增 `GameSettings.departureMapTiles`（默认 `amap-street`）及 `DEFAULT_SETTINGS` 默认值；`src/map/basemap.ts` 新增 `DepartureMapTileId`、`DEPARTURE_MAP_TILE_OPTIONS`（高德矢量街道 / 高德卫星）、`DEFAULT_DEPARTURE_MAP_TILES` 与 `isDepartureMapTileId`；`src/core/storage.ts` 读取旧设置时缺省或未知值回落到矢量街道；`App.mapTilesForScreen` 在 `screen === 'new'` 时改用 `departureMapTiles`，离开后恢复全局 `mapTiles`，设置变更时按当前屏幕立即切换；`SettingsPanel.vue` 开发者选项内新增“车站选择界面底图”下拉，仅两项（矢量街道 / 卫星），与“三维地图瓦片”并列。
+- 验证：`tests/storage.test.ts` 新增旧设置缺省与非法值回落用例；`npm test` 29 文件、190 项通过；`npm run build`（含 verify:dist）通过。8062 + headless Chromium 实测“车站选择界面底图”默认 `amap-street`，切到 `amap-satellite` 后 localStorage 同步，进入新游戏 `MapView` 瓦片为 `amap-satellite`；返回主菜单恢复全局 `mapTiles`（实测全局 `amap-street` 时主菜单仍为街道，新游戏为卫星）。正式数据、拓扑、动力学、相机与 V1 存档未修改。
+
+### 2026-12-04 — 省份预览在右侧 60% 地图区域居中
+
+- 用户要求：选择一个省份进入地图选择界面后，省份应居中放置在屏幕右 60% 的中央。
+- 根因：`CesiumMap.showProvinceRailway` 直接 `flyTo(Rectangle)`，Cesium 按整个画布取景，省份中心默认落在 50%；左 40% 面板启用后看起来偏向面板一侧，未对准右侧地图区域。
+- 改动：新增纯函数模块 `src/map/provinceView.ts` 的 `provinceOverviewRectangle`：把线路包围盒向左扩展、保持宽高比与画布一致，并补偿 Cesium Rectangle 取景约 5% 的四周留白，使省份中心落在画布 70%（右 60% 区域中央）且省份完整位于右 60% 内。`CesiumMap.showProvinceRailway` 新增 `rightPaneFraction` 参数并据此生成取景矩形；`App.selectProvince` 在 `matchMedia('(min-width: 960px)')` 时传 `0.6`，窄屏传 `1` 保持原整屏居中行为。新增 `tests/province-view.test.ts` 3 项几何测试。
+- 验证：8062 + headless Chromium 1848×914 实测青海省线路包围盒中心 x=1291.3/1848=0.6988（目标 0.70）、y=447/914≈0.489；陕西省（窄高省份）中心 x=1295/1848=0.7008；两省线路包围盒均完整落在 x≥739 的右 60% 区域内。`npm test` 30 文件、193 项通过，`npm run build`（含 verify:dist）通过。正式数据、拓扑、动力学、相机模式与 V1 存档未修改。
+
+### 2026-12-04 — 省份预览铁路线路即时显示
+
+- 用户反馈：选择省份进入地图选择界面后，浅绿色铁路线路总是要等车站加载出来后再等十几秒甚至几分钟才出现。
+- 根因：车站圆点/站名是同步创建的 Entity，立即显示；线路使用 `GroundPolylinePrimitive`，Cesium 需要异步构建贴地几何、初始化近似地形高度并等待地形分类完成。区段数量越多延迟越明显（四川约 12,700 条区段，实测在车站出现后约 7 秒才 ready；大省或慢机器可达更久）。
+- 改动 `CesiumMap.ts`：`showProvinceRailway` 在创建贴地几何的同时，同步构建一层 `PolylineCollection` 椭球面折线作为即时预览（每条区段独立 Material，避免共享 Material 被重复销毁），临时关闭 `globe.depthTestAgainstTerrain` 以免折线被山体遮挡；`animate` 检测 `provinceRailway.ready` 后移除即时折线并恢复地形深度测试。`clearProvinceRailway`、切换省份、进入驾驶与销毁 Viewer 都会清理并恢复；若贴地几何迟迟未就绪，即时折线持续保留。
+- 验证：8062 + headless Chromium 实测青海省 3,432 条即时折线同步构建完成，截图中浅绿色像素 5,100（贴地完成后为 1,032），线路在车站已显示时即可见；贴地几何约 5 秒后 ready，即时折线数量归零且 `depthTestAgainstTerrain` 恢复为 true，控制台无错误。四川省 12,708 条即时折线构建约 444 ms。`npm test` 30 文件、193 项通过，`npm run build`（含 verify:dist）通过。正式数据、拓扑、动力学、相机模式与 V1 存档未修改。
+
+
+### 2026-12-04 — 新增百度与 ArcGIS 瓦片底图（BD-09MC 配准到 WGS84）
+
+- 用户需求：地图选择页面瓦片加入百度街道、ArcGIS 街道；游戏内地景瓦片加入百度卫星、ArcGIS 卫星；所有地景必须换算成 WGS84。
+- 新增 `src/utils/bd09.ts`：WGS84↔GCJ-02↔BD-09 链路（bd_encrypt/bd_decrypt）、克拉索夫斯基椭球（a=6378206）的椭球墨卡托投影正反解（`bd09YFromLatitude`/`bd09LatitudeFromY`，牛顿迭代）、BD-09MC 米制↔经纬度（`bd09Project`/`bd09Unproject`）与百度 TMS 瓦片索引（`bd09TileIndices`/`bd09TileYTopDown`/`bd09TileFraction`）。
+- 通用化纠偏：`src/map/gcj02Warp.ts` 的计划逻辑抽出到 `src/map/tileWarp.ts`（`planTileWarp(x, y, zoom, sourceFractionOf)`），`gcj02Warp.ts` 变为薄封装；新增 `src/map/tileWarpImageryProvider.ts`（通用 `createTileWarpImageryProvider`，按 `coordinateSystem` 分发 provider），`gcj02ImageryProvider.ts` 变为薄封装；新增 `src/map/bd09Warp.ts`（`planBd09Warp`，`BD09_WARP_MIN_ZOOM=4`，因百度墨卡托与标准 Web Mercator 差 13–34 km，快路径阈值远低于高德的 10 级）与 `src/map/bd09ImageryProvider.ts`。
+- `src/map/basemap.ts`：新增 `baidu-street`（`maponline{s}.bdimg.com/onlinelabel`，BD-09MC + TMS）、`baidu-satellite`（`maponline{s}.bdimg.com/it/u=…;type=sate`）、`arcgis-street`/`arcgis-satellite`（`server.arcgisonline.com` World_Street_Map/World_Imagery，WGS84）四个 provider；`BasemapCoordinateSystem` 增加 `'bd09'`；百度 provider 提供 `tileIndices`（标准 Web Mercator 分数→BD-09MC top-down 索引）与 `fractionShift`（亚像素修正量）；`MapTileId`/`MapTileOptions` 增加百度卫星与 ArcGIS 卫星，`DepartureMapTileId`/`DepartureMapTileOptions` 增加百度街道与 ArcGIS 街道；未知值回落逻辑不变。
+- `CesiumMap.ts`：`addAmapTileLayers` 改为按 `coordinateSystem` 分发的 `addRasterTileLayers`/`createRasterProvider`（GCJ-02→高德配准 provider、BD-09MC→百度配准 provider、WGS84→原生 UrlTemplateImageryProvider）；Bing 回退路径同步更新。设置面板与许可文案同步更新。
+- `canvasLayer.ts`：`BasemapTiles.draw` 支持 `provider.tileIndices`（百度按 BD-09MC 网格取可见瓦片）与 `provider.fractionShift`（把百度瓦片按亚像素修正绘制到标准 Web Mercator 位置）；高德等无自定义网格的 provider 行为不变。
+- `StationDepartureMap.vue`：底图工具条从两个按钮（高德卫星/街道）扩为四个（高德卫星/高德街道/百度街道/ArcGIS 街道），`converters()` 按 `coordinateSystem` 选择显示坐标转换（GCJ-02/BD-09/WGS84 不变），切换底图时用逆变换保留真实地理中心；工具条允许换行。
+- 验证：`npm test` 34 文件、204 项通过（新增 `tests/bd09.test.ts` 4 项、`tests/bd09-warp.test.ts` 4 项，`mercator.test.ts` 补充百度瓦片 URL/TMS 翻转/索引与修正量断言）；`npm run build`（含 verify:dist）通过；8062 + headless Chromium 主界面冒烟无控制台错误。已知限制：开发机网络对 `*.map.bdimg.com` 只返回空白占位瓦片（疑似数据中心 IP 风控），百度瓦片公式由公开转换实现与火星科技 Leaflet 插件生产用法推导、数学经单测覆盖，但未能在此环境用真实瓦片像素比对，需在可访问百度服务的网络复核；ArcGIS 与高德瓦片为 WGS84/GCJ-02，无需额外配准。铁路、车站、拓扑、动力学、存档仍为 WGS84，未修改 V1 存档结构。
+
+### 2026-12-04 — 地图选择界面的地图真正缩到右侧 60%
+
+- 用户反馈：电脑端地图选择界面本应只占右侧 60%，但实际整个屏幕背景都是地图，左侧 40% 只是被车站选择框挡住。
+- 根因：此前分栏只把面板设为左 40% 宽，Cesium 的 `.map-canvas` 仍是 `position: fixed; inset: 0` 全屏；面板不透明，看起来像地图被挡住，实际地图仍覆盖整个视口。
+- 改动：`App` 在 `screen === 'new' && selectedProvince && !selectingMap` 时给 `.app-shell` 加 `is-split-map`；`src/style.css` 在 ≥960 px 下把 `.app-shell.is-split-map .map-canvas` 设为 `left: 40%`（右侧 60%），并把地图服务提示居中到 70%；`CesiumMap` 新增 `resize()` 封装 `viewer.resize()`；`MapView` 用 `ResizeObserver` 监听容器尺寸变化；`App.selectProvince` 在切换 `selectedProvince` 后等待 `nextTick` 并显式 resize，再调用 `showProvinceRailway`（整张 60% 画布取景）。全屏“地图选点”时不加该 class，地图恢复整屏；返回省份预览时恢复右侧 60%。
+- 验证：8062 + headless Chromium 1848×914 实测预览态 `.map-canvas` 矩形 `x=739.2, w=1108.8`，Cesium canvas `1109×914`，面板 `x=0, w=739.2`；青海省线路中心在 60% 画布内 `x=554.5/1108.8=0.5001`（居中）。切换“全屏地图选点”后 map `x=0,w=1848`、canvas `1848×914`；返回后恢复 `x=739.2,w=1108.8`；窗口缩到 959×800 时恢复整屏 map `w=959`。全程无控制台错误。`npx vitest run tests` 32 文件、202 项通过；`npm run build`（含 verify:dist）通过。正式数据、拓扑、动力学、相机模式与 V1 存档未修改。
+
+### 2026-12-04 — 三维地图延迟到首次进入游戏时创建
+
+- 用户反馈：进入主页面后有明显卡顿，怀疑一进主页面就开始加载地球；要求把加载逻辑改为“首次进入新游戏/继续游戏才创建 Viewer”。
+- 根因：`App.vue` 无条件挂载 `MapView`，其 `onMounted` 立即同步执行 `new Viewer`（WebGL 上下文与着色器编译），并启动永不停止的渲染循环、影像瓦片与 ion 地形请求；主菜单首帧与这些主线程/GPU 工作重叠。时钟只是每 250 ms 写一次 `clock.currentTime`，不是卡顿来源。
+- 改动：`App.vue` 新增 `mapMounted`/`mapFatal` 与 `ensureMap()`，`<MapView v-if="mapMounted">` 只在首次进入省份地图预览、继续游戏或读档时挂载；省份选择第一步是纯 SVG 行政区划图，`newGame` 不提前创建 Viewer，`selectProvince`/`startMapLocation`/`departFromStation`/`loadSave` 在使用地图前统一等待；新增 `onMapError` 结束等待并保留重试入口，新增“正在初始化三维地图…”提示（只在真正需要地图的页面出现，选省界面不显示）。`MapView.vue` 挂载后先 `nextTick` + 双 `requestAnimationFrame` 再 `initialize`，让新界面先绘制一帧。`StartMenu.vue` 就绪条件改为只依赖基础数据，页脚未就绪文案改为“正在加载基础数据”。返回主菜单不销毁 Viewer，后续进入无冷启动。
+- 验证：`npm run build`（含 `verify:dist`）通过；`npm test` 32 文件、202 项通过。8062 + headless Chromium（1440×900）实测主菜单 `.map-canvas`/`.cesium-widget` 均为 0、`getContext` 调用为 0、无高德/ion 网络请求；点击“开始新游戏”后出现 `.map-canvas`/WebGL2 上下文和省份选择页；选择江苏后预览面板与右侧 60% 地图（`x=576, w=864`）、88 个车站名录正常；从宝华山站快捷出发进入驾驶，`screen='driving'`、`session.running=true`、Viewer 存在，全程无控制台错误。该 headless Chromium 99 的 SwiftShader 在此环境把 Cesium 地球渲染为黑色（先恢复“始终挂载”对照得到相同的 `readPixels=[0,0,0,255]`），属于环境限制，与本次延迟加载无关。
+- 已知边界：首次进入仍有一次 Viewer 冷启动（可能数百毫秒到数秒），期间停留在“正在初始化三维地图…”；生产构建的 `Cesium.js` 仍由 `vite-plugin-cesium` 在页面加载时注入，主菜单节省的是 Viewer/场景、渲染循环与影像/地形请求，不是 Cesium 运行时脚本下载。正式数据、拓扑、动力学、相机模式与 V1 存档未修改。
+
+### 2026-12-04 — 车站选择界面底图加入高德卫星带路网并设为默认
+
+- 用户要求：车站选择界面底图加入“高德地图（带路网）”瓦片，并将其设置为默认瓦片。
+- 改动：`src/map/basemap.ts` 的 `DepartureMapTileId` 增加 `amap-hybrid`（置于选项首位），`DEPARTURE_MAP_TILE_OPTIONS` 顺序调整为 高德卫星带路网 / 高德矢量街道 / 高德卫星 / 百度街道 / ArcGIS 街道，`DEFAULT_DEPARTURE_MAP_TILES` 改为 `amap-hybrid`；`amap-hybrid` provider 补充 `overlayTileUrl`（style=8 透明路网/地名层，按瓦片索引取 URL）。`src/map/canvasLayer.ts`：`drawWebMercator` 改为接收 URL 工厂与缓存键前缀，基础瓦片与 overlay 瓦片同网格同位置绘制、各自独立缓存键（`amap-hybrid/base|overlay/…`），百度网格不叠加 overlay；ready/failed 计数合并两层。`StationDepartureMap.vue`：新增 `tiles` prop（缺省 `DEFAULT_DEPARTURE_MAP_TILES`），watch 到设置变化时用 `setBasemap` 保留地理中心切换；工具栏新增“高德卫星(带路网)”按钮，卫星类底图遮罩统一用浅色（`.30`）。`StationDepartureDialog.vue`/`App.vue` 透传 `settings.departureMapTiles`。设置说明、许可文案与 `storage.ts` 回落注释同步；旧设置缺省或未知值回落到 `amap-hybrid`。
+- 验证：`tests/storage.test.ts` 更新默认/回落用例（旧设置默认 `amap-hybrid`，`amap-hybrid` 合法保留，`amap-satellite` 保留，未知回落），`tests/mercator.test.ts` 新增车站选择底图选项序与 `overlayTileUrl` URL 断言；`npm test` 32 文件、202 项通过，`npm run build`（含 verify:dist）通过。正式数据、拓扑、动力学、相机与 V1 存档未修改。
+
+### 2026-12-04 — 修复百度瓦片网格错误与地图选择页夜间全黑
+
+- 用户反馈：地图选择页选择百度街道后，瓦片只加载一部分、像是外国区域，中国区域不显示。
+- 根因一：百度瓦片不是标准 2^z Web Mercator 金字塔。之前的实现按 `(x_mc+πa)/(2πa)·2^z` 计算索引（北京 z12 得到 3372/2541），但百度自有网格是 `zoom z 分辨率 2^(18-z) m/px、256 px 瓦片覆盖 2^(26-z) 米`，x 自本初子午线、y 自赤道（北京 z12 应为 790/294）。越界索引被百度返回空白占位瓦片，少量有效索引恰好落在别的区域，于是出现“只加载一部分、像外国区域”。另外 `maponline4`–`9` 不存在，多子域请求会 DNS 失败。
+- 根因二：瓦片正常后，开发机时间为 19:54，现实时间下中国处于夜面，`enableLighting` 让整块地球变黑，用户误以为瓦片未加载。
+- 改动 `src/utils/bd09.ts`：`bd09TileFraction`/`bd09TileIndices` 改为百度自有网格（`bd09TileMeters(z)=2^(26-z)`，x/y 直接除以瓦片米数，无 TMS 翻转）；新增 `bd09ZoomForLevel(level) = clamp(level+1, 3, 18)`、`bd09TileWorldFraction`、`bd09RowAtViewFraction`、`bd09RowTopViewFraction`、`bd09RowBottomViewFraction`；移除旧的 `bd09TileYTopDown`；赤道/本初子午线加 1e-9 epsilon，避免行号落到 -1。
+- 改动 `src/map/tileWarp.ts`：`planTileWarp` 接受 `TileWarpSource { zoom, fractionOf, maxTileIndex?, flipY? }`，源瓦片缩放可与目标 Cesium 级不同；`flipY` 让百度自北向南的行在拼接画布上翻转到自上而下；源索引钳制在 ≥0，完全落在百度覆盖范围外的瓦片返回空计划；`TileWarpPlan` 增加 `sourceZoom`/`flipY`。`tileWarpImageryProvider.ts` 用 `plan.sourceZoom` 请求源瓦片，`Promise.allSettled` 容忍单张源瓦片失败（绘制其余部分），只有全部失败才抛错；子域索引取正模避免负数。
+- 改动 `src/map/bd09Warp.ts`：`planBd09Warp` 使用 `bd09ZoomForLevel` 与 `flipY: true`，移除 4 级“同索引直取”快路径（该快路径在百度网格下会请求错误瓦片）。`bd09ImageryProvider.ts` 同步移除 `directSourceBelowZoom`。
+- 改动 `src/map/basemap.ts`：百度街道/卫星 `tileUrl` 不再翻转 y；`BAIDU_SUBDOMAINS = ['0','1','2','3']`；移除 `tileIndices`/`fractionShift` 接口与实现。
+- 改动 `src/map/canvasLayer.ts`：`BasemapTiles.draw` 按 `coordinateSystem` 分为 `drawWebMercator` 与 `drawBaidu`；百度分支取 `bd09ZoomForLevel`，x 索引按 `0.5 + x·tileWorld` 对齐本初子午线，行号由视图纬度反算、上下边按各行纬度定位，跳过赤道以南无覆盖的行。
+- 改动 `src/map/CesiumMap.ts` + `src/App.vue`：新增 `setDayNightLighting(enabled)`；地图选择页关闭昼夜光照，进入驾驶恢复，夜间也能看清瓦片。`setGameTime` 不再强制开启光照。
+- 验证：`npm test` 32 文件、202 项通过（重写 `tests/bd09.test.ts`/`tests/bd09-warp.test.ts`、更新 `tests/mercator.test.ts`，覆盖北京 z12=(790,294)、z6=(12,4)、百度缩放映射、flipY 偏移与低缩放纠偏）；`npm run build`（含 verify:dist）通过；8062 + headless Chromium 实测：青海省预览页百度街道瓦片与铁路叠加正常（海北/海南藏族自治州等百度街道地名可见），2D 车站线路图切换百度街道后按 z16 (11052–11055, 4304–4306) 请求大通西周边瓦片且无控制台错误。夜间光照关闭后地图不再整体变黑。
+- 已知限制：百度对高频/非浏览器请求可能返回空白占位瓦片（表现为地图发白或出现深色条带），属服务端行为；应用仅容忍单块输出瓦片内的部分源瓦片失败。百度瓦片域只有 maponline0–3 可用。未修改铁路数据、拓扑、动力学或 V1 存档结构。
+
+### 2026-12-04 — 省份预览缩放卡顿：批量折线 + 相机移动态切换
+
+- 用户反馈：选择一个省份进入地图选择界面后，缩放地图非常卡顿、帧率低。
+- 根因：省域预览用 `GroundPolylinePrimitive` + 每条区段一个 `GroundPolylineGeometry` 绘制全部线路（四川约 12,700 条）。相机缩放/拖动时贴地几何需要随地形 LOD 更新，逐实例的贴地分类和阴影体明显拖慢帧率。此前为“线路延迟显示”新增的 `PolylineCollection` 即时预览又给每条区段单独创建 `Material`，会形成约 12,700 个材质桶/绘制批次，在贴地几何 ready 前缩放更严重。站名标签在移动时反复做屏幕布局，也叠加了一部分开销。
+- 改动 `CesiumMap.ts`：即时预览从逐条带 `Material` 的 `PolylineCollection` 改为一次性批量 `Primitive`（每条区段一个 `PolylineGeometry`，整层只有一个绘制命令、无逐条 Material）；贴地几何保持 `show:true` 完成几何/分类命令和着色器初始化，仅在 `ready` 且分类着色器可用后、相机移动时隐藏（过早隐藏会导致 Cesium 不创建可渲染实例）。监听 `camera.moveStart`/`moveEnd`：移动时显示批量折线、隐藏贴地几何并临时关闭 `globe.depthTestAgainstTerrain`；移动结束且贴地几何 ready 时换回贴地几何、恢复深度测试；若贴地几何未 ready 则继续用批量折线。`animate` 在 ready 且静止时补做切换；清理、换省、进入驾驶、销毁 Viewer 时移除相机监听和两层线路并恢复深度测试。
+- 改动 `StationLabelRenderer.ts`：选省概览的相机移动期间隐藏站名、保留站点圆点，`moveEnd` 后重新布局并恢复；驾驶模式不受影响。
+- 验证（8062 + headless Chromium 1848×914，SwiftShader 软件渲染，绝对帧率不代表真实 GPU，仅作同环境相对对比）：四川预览贴地线路单独显示时缩放约 1.7 FPS；隐藏贴地线路后约 3.9 FPS；批量折线单独显示时约 4.3 FPS；实际“移动用批量、静止用贴地”切换后约 3.0–3.7 FPS，且站名标签在移动时隐藏。状态实测：预览初期 `fallback=true, ground=true, depth=false`（贴地尚未 ready，仅允许初始化）；静止且 ready 后 `ground=true, fallback=false, depth=true`；滚轮缩放期间自动切回 `fallback=true, ground=false, depth=false`，停止后恢复贴地。换省后相机监听数 0/0，再选另一省为 1/1，控制台无错误。
+- `npx vitest run tests` 32 文件、202 项通过；`npm run build`（含 verify:dist）通过。正式数据、拓扑、动力学、相机模式与 V1 存档未修改。已知边界：相机移动和贴地几何未 ready 期间线路是椭球面叠加，极端倾斜/近距离可能与地形有偏差；静止且 ready 后恢复贴地。
+
+### 2026-12-05 — 省份选择页不再初始化三维地图
+
+- 用户反馈：进入“选择省份”界面不需要显示“正在加载地图”。
+- 根因：上一轮 `newGame()` 在进入省份选择前就调用 `ensureMap()`，导致选省第一步创建 Cesium Viewer 并显示“正在初始化三维地图…”；而第一步省份选择是纯 SVG 行政区划图，完全不需要三维地图。
+- 改动：`App.newGame()` 只切换到省份选择并清理上一省预览，不再提前创建 Viewer；`selectProvince` 保持“先开始下载该省线路数据、随后 await ensureMap() 再绘制预览”的顺序，因此“正在加载线路和车站数据…”仍正常显示，“正在初始化三维地图…”只在真正进入省份地图预览前出现。
+- 验证：`npm run build`（含 `verify:dist`）通过；8062 + headless Chromium（1440×900）实测点击“开始新游戏”后省份选择页 `.map-canvas`/`.cesium-widget` 均为 0、无 `.loading-indicator`，SVG 省份图正常；点击江苏后加载遮罩正常，随后预览面板出现、`.map-canvas`/`.cesium-widget` 为 1、60 个车站名录正常，全程无控制台错误。
+- 文档同步：4.12、README 与更新日志已改为“省份选择第一步不创建 Viewer，首次进入省份地图预览/继续游戏/读档才初始化”。
+
+### 2026-12-05 — 选站与道岔弹窗共用同一套底图瓦片，设置中统一配置
+
+- 用户要求：“选择始发线路与方向”与“过道岔选择方向”两个界面采用同一套地图瓦片，并可在设置中设置（默认高德地图带路网），删除地图界面的瓦片设置。
+- 改动 `src/map/basemap.ts`：`DepartureMapTileId`/`DEPARTURE_MAP_TILE_OPTIONS`/`DEFAULT_DEPARTURE_MAP_TILES`/`isDepartureMapTileId` 重命名为 `DialogMapTileId`/`DIALOG_MAP_TILE_OPTIONS`/`DEFAULT_DIALOG_MAP_TILES`/`isDialogMapTileId`，注释改为“两个弹窗共用二维底图，由 `departureMapTiles` 统一配置，弹窗内不再切换”。
+- 改动 `src/components/StationDepartureMap.vue`：删除界面内“底图”切换工具栏（含样式与移动端适配），底图完全由 `tiles` prop 驱动（缺省 `DEFAULT_DIALOG_MAP_TILES`），watch 到设置变化时用 `setBasemap` 保留地理中心切换。
+- 改动 `src/components/JunctionMap.vue`：删除界面内“高德底图”切换工具栏，接入 `tiles` prop；显示坐标转换从仅 GCJ-02 扩展为 GCJ-02/BD-09MC/WGS84 三套（与车站始发图一致），遮罩区分卫星类（`.30`）与其它（`.48`）。
+- 改动 `src/components/JunctionDialog.vue`/`src/components/StationDepartureDialog.vue`：新增 `tiles?: DialogMapTileId` prop 并透传给两个地图组件；`App.vue` 的 `JunctionDialog` 传入 `settings.departureMapTiles`（车站始发弹窗原本已透传）。
+- 改动 `src/components/SettingsPanel.vue`：设置项更名“选站与道岔界面底图”，说明改为两个弹窗共用、默认高德卫星带路网、弹窗内不再切换；许可文案同步。
+- 改动 `src/config.ts`/`src/core/storage.ts`：字段与注释更名，旧设置缺省或未知值仍回落到 `amap-hybrid`。
+- 改动 `tests/mercator.test.ts`：导入与用例名同步更名。
+- 验证：`npm run build`（含 verify:dist）通过；`npm test` 32 文件、202 项通过。正式数据、拓扑、动力学、相机与 V1 存档未修改。
+
+### 2026-12-06 — 电脑端选省地图默认视野西移
+
+- 用户反馈：电脑端“第一步·选择省份”的中国地图默认太偏东，希望稍向西、尽量接近参考图同时保留新疆/西藏与台湾。
+- 根因：`ProvinceMap.vue` 原先所有视口统一使用 `DEFAULT_ZOOM=2`、`DEFAULT_CENTER=(640,480)`，在桌面宽面板下只显示东部，新疆/西藏被裁掉。
+- 改动：默认视野改为按视口宽度取值。≥960 px 使用 1.4 倍、中心 `(530,505)`，视野约 x=172.9–887.1、y=203.8–806.3，可同时看到新疆/西藏、东部沿海与台湾；<960 px 保留原 2.0 倍、`(640,480)`，避免手机上整图过密。`复位` 也按当前视口重新计算默认缩放与中心。
+- 验证：8062 + headless Chromium 2021×1195 实测桌面 `viewBox="172.86 203.75 714.29 602.50"`，新疆/西藏/青海/甘肃与台湾均可见；959×800 紧凑视口仍为 `390.00 269.13 500.00 421.75`，未改变手机默认视野。`npx vitest run tests` 32 文件、202 项通过；`npm run build`（含 verify:dist）通过。正式数据、拓扑、动力学与 V1 存档未修改。

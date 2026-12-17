@@ -1,4 +1,5 @@
-import { APP_CONFIG, type SimulationSpeed } from '../config';
+import { APP_CONFIG, type RailwayDataSource, type SimulationSpeed } from '../config';
+import { parseElectrified, parseSpeedLimit, type Electrification, type SpeedLimit } from '../data/osmTags';
 import { RailwayRepository, type RailExit, type RailBoundary } from '../data/railway';
 import { StationRepository } from '../data/stations';
 import { neighboringProvinces } from '../data/province-neighbors';
@@ -11,7 +12,7 @@ import { saveStore } from './storage';
 import { directionalNearestStations, type DirectionalStations } from './nearbyStations';
 
 export class GameSession {
-  readonly railway = new RailwayRepository();
+  railway: RailwayRepository;
   readonly stations = new StationRepository();
   readonly elevation = new ElevationService();
   train: TrainState = initialTrainState();
@@ -53,6 +54,50 @@ export class GameSession {
   private stationCacheTime = -Infinity;
   private lastMotionSign = 1;
   private heldThrottle = new Set<'up' | 'down'>();
+  private speedLimitCache = new Map<string, SpeedLimit>();
+  private electrificationCache = new Map<string, Electrification>();
+
+  constructor(options: { railwayData?: RailwayDataSource } = {}) {
+    this.railway = new RailwayRepository(undefined, undefined, { source: options.railwayData ?? 'formal' });
+  }
+
+  /**
+   * 切换铁路线路数据版本（旧版正式数据 / 新版 OSM 增强）。会重建线路仓库并重新读取索引，
+   * 已加载省份、派生拓扑与限速缓存一并丢弃；驾驶中不允许切换，需先返回主菜单。
+   */
+  async setRailwayDataSource(source: RailwayDataSource): Promise<boolean> {
+    if (this.railway.source === source) return false;
+    if (this.running) throw new Error('请先返回主菜单，再切换铁路数据版本');
+    const next = new RailwayRepository(undefined, undefined, { source });
+    await next.loadIndex();
+    this.railway = next;
+    this.speedLimitCache.clear();
+    this.electrificationCache.clear();
+    return true;
+  }
+
+  /** 当前区段限速（新版增强数据）；按区段缓存，区段切换前不重复解析。 */
+  currentSpeedLimit(): SpeedLimit {
+    if (!this.position) return { kind: 'unconfigured' };
+    const segmentId = this.position.segmentId;
+    const cached = this.speedLimitCache.get(segmentId);
+    if (cached) return cached;
+    const limit = parseSpeedLimit(this.railway.network.segments.get(segmentId)?.properties.maxspeed);
+    this.speedLimitCache.set(segmentId, limit);
+    return limit;
+  }
+
+  /** 当前线路电气化信息（新版增强数据）；无标签时按未电气化显示，不加后缀。 */
+  currentElectrification(): Electrification {
+    if (!this.position) return { electrified: false };
+    const segmentId = this.position.segmentId;
+    const cached = this.electrificationCache.get(segmentId);
+    if (cached) return cached;
+    const properties = this.railway.network.segments.get(segmentId)?.properties;
+    const info = parseElectrified(properties?.electrified, properties?.voltage, properties?.frequency);
+    this.electrificationCache.set(segmentId, info);
+    return info;
+  }
 
   async initialize(): Promise<void> {
     await Promise.all([this.railway.loadIndex(), this.stations.load()]);
@@ -91,6 +136,8 @@ export class GameSession {
     this.stationCacheTime = -Infinity;
     this.stationCache = {};
     this.lastMotionSign = Math.sign(this.train.velocity) || this.train.reverser || 1;
+    this.speedLimitCache.clear();
+    this.electrificationCache.clear();
     this.loadingBorder = false;
     this.borderLoading = undefined;
     this.lastBorderCheck = undefined;
@@ -128,6 +175,8 @@ export class GameSession {
     this.stationCacheTime = -Infinity;
     this.stationCache = {};
     this.lastMotionSign = Math.sign(this.train.velocity) || this.train.reverser || 1;
+    this.speedLimitCache.clear();
+    this.electrificationCache.clear();
     this.loadingBorder = false;
     this.borderLoading = undefined;
     this.lastBorderCheck = undefined;
@@ -295,6 +344,8 @@ export class GameSession {
     this.stationCacheTime = -Infinity;
     this.stationCache = {};
     this.lastMotionSign = Math.sign(this.train.velocity) || this.train.reverser || 1;
+    this.speedLimitCache.clear();
+    this.electrificationCache.clear();
     this.loadingBorder = false;
     cancelAnimationFrame(this.animationFrame);
     this.clearControls();

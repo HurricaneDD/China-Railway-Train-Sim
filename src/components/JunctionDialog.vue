@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, watch } from 'vue';
 import type { JunctionRequest } from '../types';
+import type { DialogMapTileId } from '../map/basemap';
 import JunctionMap from './JunctionMap.vue';
 
-const props = defineProps<{ junction: JunctionRequest }>();
+const props = defineProps<{ junction: JunctionRequest; tiles?: DialogMapTileId }>();
 const emit = defineEmits<{ choose: [segmentId: string] }>();
 const isDev = import.meta.env.DEV;
 const selected = ref<string>();
@@ -63,7 +64,7 @@ const copyDiagnostics = async () => {
 
       <div class="junction-body">
         <section class="junction-map-panel" aria-label="附近配线图面板">
-          <JunctionMap :junction="junction" :selected="selected" @select="selectOption" />
+          <JunctionMap :junction="junction" :selected="selected" :tiles="props.tiles" @select="selectOption" />
 
           <div class="junction-map-legend" aria-label="地图图例">
             <span><i class="legend-line nearby" />周边线路</span>

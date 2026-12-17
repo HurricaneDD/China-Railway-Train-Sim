@@ -295,3 +295,18 @@ python outputs/scripts/check_datum.py       # 可选，坐标基准探测（需 
 - 线路几何：OpenStreetMap 铁路数据（按省级行政区切分，经 `CRTrainRoute-main/data/geojson/` 提供）
 - 源项目：CRTrainRoute（MIT License，见 `CRTrainRoute-main/LICENSE`）
 - OSM 数据遵循 **ODbL 1.0**，二次分发与衍生作品需保留相同许可并署名 OpenStreetMap 贡献者。
+
+---
+
+## 八、可选新版线路数据（`enriched/`）
+
+`enriched/` 是**可选**的增强线路数据，正式 `data/` 目录（第一至七节）不因它改动；设置里“铁路数据版本”默认仍为旧版正式数据。
+
+- 内容：`enriched/geojson/`（33 省，几何与正式分省文件逐要素一致，仅在 `properties` 追加存在的 OSM 标签）、`enriched/fgb/`（同内容的 FlatGeobuf 副本）、`enriched/provinces_index.json`（每省标签覆盖率、未匹配数与 OSM 数据时间戳）。
+- 追加标签：`maxspeed`、`electrified`、`voltage`、`frequency`、`gauge`、`usage`、`service`、`tracks`、`railway:ref`。原 8 字段、要素顺序、坐标、`osm_id` 与派生区段 ID 均不变，V1 存档兼容。
+- 来源：`data/scripts/enrich_osm_tags.py` 按正式数据的 `osm_id` 回查 **Overpass API**（OpenStreetMap），生成脚本与转换脚本均保留在 `data/scripts/`；`enriched/provinces_index.json` 的 `metadata.osm_base_timestamp` 记录数据源时间戳。
+- 转换：`data/scripts/convert_fgb.mjs` 生成 FlatGeobuf 副本（序列化前按全部特征属性键并集补 `null`，避免整列丢失）；`merge_enriched_index.py` 合并抓取分片索引。
+- 许可：Overpass API / OpenStreetMap，**ODbL 1.0**，© OpenStreetMap contributors；与正式线路数据同源同许可。
+- 已知限制：中国区 `maxspeed/electrified` 填充率参差，缺失区段界面显示“未配置”，不虚构、不推断；标签按 `osm_id` 匹配，不校验 OSM 要素版本；`gauge/usage/service/tracks/railway:ref` 当前只读入内存，不参与拓扑或界面显示。
+- 抓取缓存、日志和索引分片（`cache/`、`fetch*.log`、`provinces_index.part*.json`）已被 `.gitignore` 排除，不进仓库和构建产物。
+

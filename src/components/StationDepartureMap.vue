@@ -2,19 +2,20 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { LonLat, StationDeparture } from '../types';
 import { stationDisplayName } from '../data/stationDeparture';
-import { BASEMAPS, type BasemapProvider } from '../map/basemap';
+import { BASEMAPS, DEFAULT_DIALOG_MAP_TILES, type BasemapProvider, type DialogMapTileId } from '../map/basemap';
 import { BasemapTiles, drawMapBackground, drawNorthArrow, drawScaleBar } from '../map/canvasLayer';
 import { closestScreenPath, fitLonLatPaths, panViewBy, pinchView, pointAtPathFraction, screenOf, zoomViewAt, type MapView, type ScreenPath, type ScreenPoint } from '../map/junctionMap';
 import { wgs84ToGcj02, gcj02ToWgs84 } from '../utils/gcj02';
+import { bd09ToWgs84, wgs84ToBd09 } from '../utils/bd09';
 import { projectMercator, unprojectMercator } from '../utils/mercator';
 
-const props = defineProps<{ departure: StationDeparture; selected?: string; direction: 1 | -1 | 0 }>();
+const props = defineProps<{ departure: StationDeparture; selected?: string; direction: 1 | -1 | 0; tiles?: DialogMapTileId }>();
 const emit = defineEmits<{ select: [segmentId: string] }>();
 
 const host = ref<HTMLDivElement>();
 const canvas = ref<HTMLCanvasElement>();
-type StationBasemap = 'amap-satellite' | 'amap-street';
-const basemap = ref<StationBasemap>('amap-satellite');
+/** Basemap comes from the shared `departureMapTiles` setting; no in-map toggle. */
+const basemap = ref<DialogMapTileId>(props.tiles ?? DEFAULT_DIALOG_MAP_TILES);
 const hoverId = ref<string>();
 const tileState = ref<'loading' | 'ready' | 'error'>('loading');
 const size = ref({ width: 0, height: 0 });
@@ -35,7 +36,25 @@ const tiles = new BasemapTiles();
 const provider = computed(() => BASEMAPS[basemap.value]);
 const hoveredLine = computed(() => props.departure.lines.find(line => line.segmentId === hoverId.value));
 const basemapNotice = computed(() => tileState.value === 'loading' ? '底图加载中…' : tileState.value === 'error' ? '底图加载失败，线路仍可显示' : '');
-const coordinateNotice = computed(() => provider.value.coordinateSystem === 'gcj02' ? ' · GCJ-02 已配准' : '');
+const coordinateNotice = computed(() => {
+  switch (provider.value.coordinateSystem) {
+    case 'gcj02': return ' · GCJ-02 已配准';
+    case 'bd09': return ' · BD-09MC 已配准';
+    default: return '';
+  }
+});
+
+/** Display-coordinate converters for each basemap coordinate system (WGS84 stays as-is). */
+function converters(coordinateSystem: BasemapProvider['coordinateSystem']) {
+  switch (coordinateSystem) {
+    case 'gcj02':
+      return { toDisplay: wgs84ToGcj02, fromDisplay: gcj02ToWgs84 };
+    case 'bd09':
+      return { toDisplay: wgs84ToBd09, fromDisplay: bd09ToWgs84 };
+    default:
+      return { toDisplay: (point: LonLat) => point, fromDisplay: (point: LonLat) => point };
+  }
+}
 
 function requestRender(): void {
   if (disposed || renderFrame) return;
@@ -45,18 +64,18 @@ function requestRender(): void {
   });
 }
 
-/** Railway data stays WGS84; only this display copy is converted for AMap tiles. */
+/** Railway data stays WGS84; only this display copy is converted for the basemap tiles. */
 function displayPoint(point: LonLat): LonLat {
-  return provider.value.coordinateSystem === 'gcj02' ? wgs84ToGcj02(point) : point;
+  return converters(provider.value.coordinateSystem).toDisplay(point);
 }
 
 function displayCentreOf(viewValue: MapView): LonLat {
   const centre = unprojectMercator(viewValue.cx, viewValue.cy);
-  return provider.value.coordinateSystem === 'gcj02' ? gcj02ToWgs84(centre) : centre;
+  return converters(provider.value.coordinateSystem).fromDisplay(centre);
 }
 
 function centreForProvider(point: LonLat, target: BasemapProvider): LonLat {
-  return target.coordinateSystem === 'gcj02' ? wgs84ToGcj02(point) : point;
+  return converters(target.coordinateSystem).toDisplay(point);
 }
 
 function screenPath(id: string, points: LonLat[]): ScreenPath {
@@ -91,7 +110,7 @@ function resize(): void {
   if (!view) resetView(); else requestRender();
 }
 
-function setBasemap(next: StationBasemap): void {
+function setBasemap(next: DialogMapTileId): void {
   if (basemap.value === next || !view) return;
   const geographicCentre = displayCentreOf(view);
   basemap.value = next;
@@ -128,7 +147,7 @@ function drawBasemap(): void {
   }
   if (tileState.value !== 'ready') tileState.value = 'ready';
   const { width, height } = size.value;
-  ctx.fillStyle = basemap.value === 'amap-satellite' ? 'rgba(4, 10, 7, .30)' : 'rgba(5, 10, 7, .48)';
+  ctx.fillStyle = (basemap.value === 'amap-satellite' || basemap.value === 'amap-hybrid') ? 'rgba(4, 10, 7, .30)' : 'rgba(5, 10, 7, .48)';
   ctx.fillRect(0, 0, width, height);
 }
 
@@ -411,6 +430,9 @@ function onKeyDown(event: KeyboardEvent): void {
 watch(() => props.selected, requestRender);
 watch(() => props.direction, requestRender);
 watch(() => props.departure.station.telecode, () => { hoverId.value = undefined; view = undefined; resetView(); });
+watch(() => props.tiles, (next) => {
+  if (next && next !== basemap.value) setBasemap(next);
+});
 watch(basemap, () => { tileState.value = 'loading'; requestRender(); });
 
 onMounted(() => {
@@ -429,11 +451,6 @@ onBeforeUnmount(() => {
 <template>
   <div ref="host" class="station-map-host">
     <canvas ref="canvas" class="station-map-canvas" role="img" tabindex="0" aria-label="车站周边线路图。点击线路选择始发线路；滚轮或双指缩放，拖动平移，加号减号按钮可缩放。灰色线路为车站附近国铁线路，绿色为已选线路。" @wheel.prevent="onWheel" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerCancel" @pointerleave="onPointerLeave" @keydown="onKeyDown" />
-    <div class="station-map-toolbar" aria-label="底图选择">
-      <span>高德底图</span>
-      <button :class="{ active: basemap === 'amap-satellite' }" :aria-pressed="basemap === 'amap-satellite'" @click="setBasemap('amap-satellite')">卫星</button>
-      <button :class="{ active: basemap === 'amap-street' }" :aria-pressed="basemap === 'amap-street'" @click="setBasemap('amap-street')">街道</button>
-    </div>
     <div class="station-map-zoom" aria-label="地图缩放">
       <button aria-label="放大" title="放大" @click="zoomButton(1.5)">＋</button>
       <button aria-label="缩小" title="缩小" @click="zoomButton(1 / 1.5)">−</button>
@@ -449,26 +466,19 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.station-map-host { position: relative; flex: 1; min-height: 0; overflow: hidden; border: 1px solid rgba(255,255,255,.14); background: #0b120d; }
+.station-map-host { position: relative; flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--line); background: var(--dialog-map-bg); }
 .station-map-canvas { display: block; width: 100%; height: 100%; outline: none; cursor: grab; touch-action: none; }
 .station-map-canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
-.station-map-toolbar { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 3px; padding: 4px; border: 1px solid rgba(255,255,255,.16); background: rgba(8, 14, 9, .84); backdrop-filter: blur(8px); }
-.station-map-toolbar span { padding: 0 5px; color: #8e9b89; font-size: 9px; letter-spacing: .5px; }
-.station-map-toolbar button { min-height: 25px; padding: 0 8px; border: 1px solid transparent; color: #b8c4b2; background: transparent; font-size: 9px; }
-.station-map-toolbar button:hover { color: #f1f7eb; border-color: rgba(255,255,255,.22); }
-.station-map-toolbar button.active { border-color: var(--accent); color: #111710; background: var(--accent); }
-.station-map-zoom { position: absolute; top: 54px; right: 12px; display: flex; flex-direction: column; border: 1px solid rgba(255,255,255,.16); background: rgba(8, 14, 9, .84); backdrop-filter: blur(8px); }
-.station-map-zoom button { width: 30px; height: 28px; border: 0; border-bottom: 1px solid rgba(255,255,255,.1); color: #dbe5d5; background: transparent; font-size: 14px; line-height: 1; }
+.station-map-zoom { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; border: 1px solid var(--line); background: var(--banner-bg); backdrop-filter: blur(8px); }
+.station-map-zoom button { width: 30px; height: 28px; border: 0; border-bottom: 1px solid var(--line-soft); color: var(--text-dim); background: transparent; font-size: 14px; line-height: 1; }
 .station-map-zoom button:last-child { border-bottom: 0; font-size: 12px; }
-.station-map-zoom button:hover { color: #111710; background: var(--accent); }
-.station-map-notice { position: absolute; top: 12px; left: 50%; margin: 0; padding: 5px 9px; color: #d7e5cf; background: rgba(8, 14, 9, .84); border: 1px solid rgba(255,255,255,.13); font-size: 9px; transform: translateX(-50%); white-space: nowrap; pointer-events: none; }
-.station-map-notice.error { color: #ffd0c5; border-color: #714a41; }
-.station-map-hover { position: absolute; top: 58px; left: 12px; max-width: min(58%, 420px); margin: 0; padding: 6px 10px; overflow: hidden; color: #eff8e8; background: rgba(8, 14, 9, .9); border: 1px solid rgba(216, 255, 98, .35); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
-.station-map-attribution { position: absolute; right: 9px; bottom: 7px; max-width: 56%; margin: 0; overflow: hidden; color: rgba(228, 238, 222, .62); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; text-align: right; pointer-events: none; }
+.station-map-zoom button:hover { color: var(--accent-ink); background: var(--accent-bright); }
+.station-map-notice { position: absolute; top: 12px; left: 50%; margin: 0; padding: 5px 9px; color: var(--text-dim); background: var(--banner-bg); border: 1px solid var(--line); font-size: 9px; transform: translateX(-50%); white-space: nowrap; pointer-events: none; }
+.station-map-notice.error { color: var(--danger); border-color: var(--danger-line); }
+.station-map-hover { position: absolute; top: 58px; left: 12px; max-width: min(58%, 420px); margin: 0; padding: 6px 10px; overflow: hidden; color: var(--text); background: var(--banner-bg); border: 1px solid var(--accent-line); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.station-map-attribution { position: absolute; right: 9px; bottom: 7px; max-width: 56%; margin: 0; overflow: hidden; color: var(--muted); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; text-align: right; pointer-events: none; }
 @media (max-width: 620px) {
-  .station-map-toolbar { top: 8px; right: 8px; }
-  .station-map-toolbar span { display: none; }
-  .station-map-zoom { top: 48px; right: 8px; }
+  .station-map-zoom { top: 8px; right: 8px; }
   .station-map-notice { top: 8px; left: 8px; max-width: calc(100% - 132px); overflow: hidden; text-overflow: ellipsis; transform: none; }
   .station-map-hover { top: 88px; left: 8px; max-width: calc(100% - 60px); }
   .station-map-attribution { max-width: 52%; font-size: 7px; }

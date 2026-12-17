@@ -5,7 +5,8 @@ import { cp, mkdir, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 
 function railwayData(): Plugin {
-  const files = ['stations.json', 'provinces_index.json', 'geojson'];
+  // 可选新版线路数据：增强 GeoJSON、FlatGeobuf 副本与覆盖率索引；缺失时构建跳过并由运行时回退。
+  const files = ['stations.json', 'provinces_index.json', 'geojson', 'enriched/geojson', 'enriched/fgb', 'enriched/provinces_index.json'];
   return {
     name: 'railway-data',
     configureServer(server) {

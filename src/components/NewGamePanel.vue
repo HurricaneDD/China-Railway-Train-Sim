@@ -38,7 +38,7 @@ function choose(station: StationResult): void {
 </script>
 
 <template>
-  <section class="panel new-game-panel" :class="{ 'province-map-mode': step === 'province' }">
+  <section class="panel new-game-panel" :class="{ 'province-map-mode': step === 'province', 'split-map-mode': step === 'preview' }">
     <header class="panel-header">
       <div><p class="eyebrow">NEW JOURNEY / 新旅程</p><h2 :class="{ compact: step === 'preview' }">{{ step === 'province' ? '第一步 · 选择省份' : '选择出发位置' }}</h2></div>
       <button class="icon-button" aria-label="关闭" @click="$emit('close')">×</button>

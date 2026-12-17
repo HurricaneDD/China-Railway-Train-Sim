@@ -60,3 +60,37 @@ export async function fetchJson<T>(path: string, onProgress?: FetchProgressHandl
     clearTimeout(timer);
   }
 }
+
+/** FlatGeobuf 等二进制数据；与 fetchJson 相同的 20 秒超时和流式进度语义。 */
+export async function fetchBinary(path: string, onProgress?: FetchProgressHandler): Promise<ArrayBuffer> {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 20_000);
+  try {
+    const response = await fetch(dataUrl(path), { signal: controller.signal });
+    if (!response.ok) throw new Error(`数据加载失败（${response.status}）：${path}`);
+    const totalBytes = Number(response.headers.get('content-length')) || null;
+    if (!onProgress || !response.body) return await response.arrayBuffer();
+    const reader = response.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let loadedBytes = 0;
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      chunks.push(value);
+      loadedBytes += value.byteLength;
+      onProgress({ loadedBytes, totalBytes, ratio: totalBytes ? Math.min(1, loadedBytes / totalBytes) : 0 });
+    }
+    const buffer = new Uint8Array(loadedBytes);
+    let offset = 0;
+    for (const chunk of chunks) {
+      buffer.set(chunk, offset);
+      offset += chunk.byteLength;
+    }
+    return buffer.buffer;
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error(`数据加载超时，请重试：${path}`);
+    throw error;
+  } finally {
+    clearTimeout(timer);
+  }
+}

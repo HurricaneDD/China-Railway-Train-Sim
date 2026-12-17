@@ -9,7 +9,7 @@ import type { ProvinceInfo, Station } from '../src/types';
 
 // Acceptance uses the original provincial files. RAF is disabled, terrain is synthetic flat,
 // and movement is prescribed directly: this is not browser, physics, or real terrain evidence.
-vi.mock('../src/utils/assets', () => ({ fetchJson: vi.fn() }));
+vi.mock('../src/utils/assets', () => ({ fetchJson: vi.fn(), fetchBinary: vi.fn() }));
 const readData = (file: string) => JSON.parse(readFileSync(new URL(`../data/${file}`, import.meta.url), 'utf8'));
 const report: Record<string, unknown> = {
   source: '33 original provincial GeoJSON files, read sequentially; no national merged file',

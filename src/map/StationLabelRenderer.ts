@@ -46,6 +46,7 @@ export class StationLabelRenderer {
   private readonly visible = new Set<string>();
   private drivingCenter?: LonLat;
   private lastLabelUpdate = 0;
+  private cameraMoving = false;
 
   constructor(private readonly viewer: Viewer) {}
 
@@ -189,8 +190,24 @@ export class StationLabelRenderer {
     this.visible.clear();
   }
 
+  /** 相机移动时只保留站点圆点，隐藏站名，避免缩放/拖动时反复布局和绘制标签。 */
+  setCameraMoving(moving: boolean): void {
+    if (this.mode !== 'overview') return;
+    this.cameraMoving = moving;
+    if (moving) {
+      this.hideAll();
+    } else {
+      this.lastLabelUpdate = 0;
+      this.refreshVisibleLabels();
+    }
+  }
+
   private refreshVisibleLabels(): void {
     if (this.mode === 'none' || this.entities.size === 0) {
+      this.hideAll();
+      return;
+    }
+    if (this.cameraMoving) {
       this.hideAll();
       return;
     }

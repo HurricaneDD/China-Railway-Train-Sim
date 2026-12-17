@@ -1,19 +1,31 @@
 <script setup lang="ts">
 import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { APP_CONFIG } from '../config';
+import { electrifiedText, speedLimitText } from '../data/osmTags';
 import type { GameSession } from '../core/session';
 import type { CameraMode, Reverser } from '../types';
 
-const props = defineProps<{ session: GameSession; updateKey: number; cameraRange: number; cameraMode: CameraMode; paused: boolean }>();
+const props = defineProps<{
+  session: GameSession;
+  updateKey: number;
+  cameraRange: number;
+  cameraMode: CameraMode;
+  paused: boolean;
+  clockLabel: string;
+  clockFull: string;
+  useRealTime: boolean;
+  dayNightCycle: boolean;
+}>();
 const emit = defineEmits<{
   menu: []; save: []; saves: []; settings: []; help: []; pause: []; retry: []; parking: [];
   reverser: [value: Reverser]; horn: [held: boolean]; sand: []; camera: [range: number];
   view: [mode: CameraMode]; speed: [value: number];
+  timeReal: [value: boolean]; timeCycle: [value: boolean]; timeSettings: [];
 }>();
 // The session is a plain class; updateKey is bumped every physics/render update so this HUD re-renders.
 void props.updateKey;
 const speedOptions = APP_CONFIG.simulation.speedOptions;
-const openMenu = ref<'view' | 'speed' | 'pause' | null>(null);
+const openMenu = ref<'time' | 'view' | 'speed' | 'pause' | null>(null);
 const controlsOpen = ref(false);
 const menubar = ref<HTMLElement>();
 
@@ -34,7 +46,17 @@ function elapsedText(): string {
 function lineName(): string {
   if (!props.session.position) return '未定位';
   const name = props.session.railway.network.segments.get(props.session.position.segmentId)?.properties.name;
-  return !name || name === '未命名铁路' ? '未识别轨道' : name;
+  const base = !name || name === '未命名铁路' ? '未识别轨道' : name;
+  // 旧版数据没有电气化标签，后缀为空，显示与之前完全一致。
+  return base + electrifiedText(props.session.currentElectrification());
+}
+function limitText(): string {
+  return speedLimitText(props.session.currentSpeedLimit());
+}
+/** 超速警示：限速来自新版增强数据的 OSM maxspeed，容差 1 km/h；旧版恒为“未配置”。 */
+function overspeed(): boolean {
+  const limit = props.session.currentSpeedLimit();
+  return limit.kind === 'limit' && Math.abs(props.session.train.velocity) * 3.6 > limit.kph + 1;
 }
 function provinceName(): string {
   return props.session.position?.province ?? '';
@@ -53,12 +75,22 @@ function direction(value: Reverser): void {
 function closePopovers(): void {
   openMenu.value = null;
 }
-function toggleMenu(menu: 'view' | 'speed' | 'pause'): void {
+function toggleMenu(menu: 'time' | 'view' | 'speed' | 'pause'): void {
   controlsOpen.value = false;
   openMenu.value = openMenu.value === menu ? null : menu;
 }
-function hoverMenu(menu: 'view' | 'speed' | 'pause'): void {
+function hoverMenu(menu: 'time' | 'view' | 'speed' | 'pause'): void {
   if (openMenu.value) openMenu.value = menu;
+}
+function toggleRealTime(): void {
+  emit('timeReal', !props.useRealTime);
+}
+function toggleDayNight(): void {
+  emit('timeCycle', !props.dayNightCycle);
+}
+function openTimeSettings(): void {
+  closePopovers();
+  emit('timeSettings');
 }
 function direct(action: 'settings' | 'help'): void {
   closePopovers();
@@ -130,6 +162,27 @@ onBeforeUnmount(() => {
       </div>
       <nav class="menubar-nav" aria-label="驾驶菜单">
         <button class="menubar-action" @click="direct('settings')">设置</button>
+        <div class="menubar-menu" @mouseenter="hoverMenu('time')">
+          <button class="menubar-item" :class="{ open: openMenu === 'time' }" aria-haspopup="menu" :aria-expanded="openMenu === 'time'" @click="toggleMenu('time')">
+            时间<span class="menubar-time">{{ clockLabel }}</span><span class="caret" aria-hidden="true">▾</span>
+          </button>
+          <div v-if="openMenu === 'time'" class="menu-dropdown time-dropdown" role="menu" aria-label="时间">
+            <div class="time-dropdown-head">
+              <strong>{{ clockFull }}</strong>
+              <small>{{ useRealTime ? '现实时间 · 昼夜更替' : dayNightCycle ? '昼夜更替中' : '时间已冻结' }}</small>
+            </div>
+            <button role="menuitemcheckbox" :aria-checked="useRealTime" :class="{ active: useRealTime }" @click="toggleRealTime">
+              <span>使用现实时间</span><span class="menu-check">{{ useRealTime ? '✓' : '' }}</span>
+            </button>
+            <button role="menuitemcheckbox" :aria-checked="dayNightCycle" :class="{ active: dayNightCycle }" @click="toggleDayNight">
+              <span>昼夜更替</span><span class="menu-check">{{ dayNightCycle ? '✓' : '' }}</span>
+            </button>
+            <div class="menu-separator" role="separator" />
+            <button role="menuitem" @click="openTimeSettings">
+              <span>时间设置菜单</span><small>年月日 · 时分秒</small>
+            </button>
+          </div>
+        </div>
         <div class="menubar-menu" @mouseenter="hoverMenu('view')">
           <button class="menubar-item" :class="{ open: openMenu === 'view' }" aria-haspopup="menu" :aria-expanded="openMenu === 'view'" @click="toggleMenu('view')">
             视角<span class="caret" aria-hidden="true">▾</span>
@@ -214,7 +267,7 @@ onBeforeUnmount(() => {
           <div class="speed-value"><strong>{{ speedKmh() }}</strong><span>km/h</span></div>
           <div class="speed-meta">
             <span>加速度 <b>{{ session.train.acceleration.toFixed(2) }} m/s²</b></span>
-            <span>限速 <b>未配置</b></span>
+            <span :class="{ 'warning-text': overspeed() }">限速 <b>{{ limitText() }}</b>{{ overspeed() ? ' 超速' : '' }}</span>
           </div>
         </section>
 

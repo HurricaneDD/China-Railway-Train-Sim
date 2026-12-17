@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { loadSettings, saveStore, validateGameSave } from '../src/core/storage';
-import { APP_CONFIG } from '../src/config';
+import { loadSettings, saveSettings, saveStore, validateGameSave } from '../src/core/storage';
+import { APP_CONFIG, DEFAULT_SETTINGS, SETTINGS_VERSION } from '../src/config';
 import { initialTrainState } from '../src/core/dynamics';
 
 const validSave = () => ({
@@ -84,6 +84,87 @@ describe('地图瓦片设置迁移', () => {
   it('无效或未知的瓦片值回落到默认值', () => {
     vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ mapTiles: 'unknown-tiles' }), setItem: vi.fn() });
     expect(loadSettings().mapTiles).toBe('amap-satellite');
+  });
+
+  it('旧设置没有车站选择底图时默认高德卫星带路网', () => {
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ sound: false }), setItem: vi.fn() });
+    expect(loadSettings()).toMatchObject({ sound: false, departureMapTiles: 'amap-hybrid' });
+  });
+
+  it('车站选择底图接受卫星/带路网/街道值，非法值回落默认', () => {
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ departureMapTiles: 'amap-satellite' }), setItem: vi.fn() });
+    expect(loadSettings().departureMapTiles).toBe('amap-satellite');
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ departureMapTiles: 'amap-hybrid' }), setItem: vi.fn() });
+    expect(loadSettings().departureMapTiles).toBe('amap-hybrid');
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ departureMapTiles: 'unknown-tiles' }), setItem: vi.fn() });
+    expect(loadSettings().departureMapTiles).toBe('amap-hybrid');
+  });
+});
+
+describe('界面主题设置迁移', () => {
+  it('旧设置没有 theme 字段时默认跟随系统', () => {
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ sound: false }), setItem: vi.fn() });
+    expect(loadSettings()).toMatchObject({ sound: false, theme: 'system' });
+  });
+
+  it('未知主题值回落到跟随系统，合法值保留', () => {
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ theme: 'sepia' }), setItem: vi.fn() });
+    expect(loadSettings().theme).toBe('system');
+
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ theme: 'light' }), setItem: vi.fn() });
+    expect(loadSettings().theme).toBe('light');
+  });
+
+  it('保存设置时写回主题偏好', () => {
+    const setItem = vi.fn();
+    vi.stubGlobal('localStorage', { getItem: () => '{}', setItem });
+    saveSettings({ ...DEFAULT_SETTINGS, theme: 'dark' });
+    expect(JSON.parse(setItem.mock.calls[0][1] as string)).toMatchObject({ theme: 'dark' });
+  });
+});
+
+describe('世界时钟设置迁移', () => {
+  it('旧设置默认同步现实时间并开启昼夜更替', () => {
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ sound: false }), setItem: vi.fn() });
+    expect(loadSettings()).toMatchObject({ timeUseRealTime: true, timeDayNight: true, settingsVersion: SETTINGS_VERSION });
+  });
+
+  it('已写入新版本的设置尊重用户关闭状态', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => JSON.stringify({ settingsVersion: SETTINGS_VERSION, timeUseRealTime: false, timeDayNight: false }),
+      setItem: vi.fn(),
+    });
+    expect(loadSettings()).toMatchObject({ timeUseRealTime: false, timeDayNight: false });
+  });
+
+  it('新版本设置仍校正现实时间与昼夜更替的联动', () => {
+    vi.stubGlobal('localStorage', {
+      getItem: () => JSON.stringify({ settingsVersion: SETTINGS_VERSION, timeUseRealTime: true, timeDayNight: false }),
+      setItem: vi.fn(),
+    });
+    expect(loadSettings()).toMatchObject({ timeUseRealTime: true, timeDayNight: true });
+  });
+});
+
+describe('铁路数据版本设置迁移', () => {
+  it('旧设置没有 railwayData 时默认旧版正式数据', () => {
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ sound: false }), setItem: vi.fn() });
+    expect(loadSettings()).toMatchObject({ sound: false, railwayData: 'formal' });
+  });
+
+  it('未知版本值回落旧版，合法值保留', () => {
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ railwayData: 'future' }), setItem: vi.fn() });
+    expect(loadSettings().railwayData).toBe('formal');
+
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ railwayData: 'enriched' }), setItem: vi.fn() });
+    expect(loadSettings().railwayData).toBe('enriched');
+  });
+
+  it('保存设置时写回铁路数据版本', () => {
+    const setItem = vi.fn();
+    vi.stubGlobal('localStorage', { getItem: () => '{}', setItem });
+    saveSettings({ ...DEFAULT_SETTINGS, railwayData: 'enriched' });
+    expect(JSON.parse(setItem.mock.calls[0][1] as string)).toMatchObject({ railwayData: 'enriched' });
   });
 });
 

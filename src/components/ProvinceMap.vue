@@ -21,15 +21,29 @@ const [baseX, baseY, baseWidth, baseHeight] = CHINA_PROVINCE_VIEWBOX.split(' ').
 const BASE = { x: baseX, y: baseY, w: baseWidth, h: baseHeight };
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 8;
-// Start slightly tighter than the full country while keeping every province reachable.
-const DEFAULT_ZOOM = 2;
-// At 2× the whole country no longer fits; bias the initial view toward the
-// populated/rail-rich east while keeping zoom-out and pan available.
-const DEFAULT_CENTER = { x: 640, y: 480 };
+const DESKTOP_START_QUERY = '(min-width: 960px)';
+const DESKTOP_START_ZOOM = 1.4;
+const DESKTOP_START_CENTER = { x: 530, y: 505 };
+const COMPACT_START_ZOOM = 2;
+const COMPACT_START_CENTER = { x: 640, y: 480 };
+
+function isDesktopStart(): boolean {
+  return typeof window !== 'undefined'
+    && typeof window.matchMedia === 'function'
+    && window.matchMedia(DESKTOP_START_QUERY).matches;
+}
+
+function startZoom(): number {
+  return isDesktopStart() ? DESKTOP_START_ZOOM : COMPACT_START_ZOOM;
+}
+
+function startCenter(): { x: number; y: number } {
+  return isDesktopStart() ? DESKTOP_START_CENTER : COMPACT_START_CENTER;
+}
 
 const svg = ref<SVGSVGElement>();
 const hovered = ref<string>();
-const zoom = ref(DEFAULT_ZOOM);
+const zoom = ref(startZoom());
 const view = ref(defaultView());
 let drag: { pointerId: number; clientX: number; clientY: number; view: { x: number; y: number; w: number; h: number }; moved: boolean; captured: boolean } | undefined;
 let pinch: { distance: number; zoom: number; anchor: { x: number; y: number }; lastMid: { x: number; y: number } } | undefined;
@@ -37,11 +51,13 @@ const pointers = new Map<number, { x: number; y: number }>();
 let suppressClick = false;
 
 function defaultView(): { x: number; y: number; w: number; h: number } {
-  const w = BASE.w / DEFAULT_ZOOM;
-  const h = BASE.h / DEFAULT_ZOOM;
+  const z = startZoom();
+  const center = startCenter();
+  const w = BASE.w / z;
+  const h = BASE.h / z;
   return {
-    x: clamp(DEFAULT_CENTER.x - w / 2, BASE.x, BASE.x + BASE.w - w),
-    y: clamp(DEFAULT_CENTER.y - h / 2, BASE.y, BASE.y + BASE.h - h),
+    x: clamp(center.x - w / 2, BASE.x, BASE.x + BASE.w - w),
+    y: clamp(center.y - h / 2, BASE.y, BASE.y + BASE.h - h),
     w,
     h,
   };
@@ -70,7 +86,7 @@ function applyZoom(next: number, anchorX?: number, anchorY?: number): void {
 }
 
 function resetView(): void {
-  zoom.value = DEFAULT_ZOOM;
+  zoom.value = startZoom();
   view.value = defaultView();
 }
 
@@ -253,29 +269,25 @@ const hoveredItem = computed(() => items.value.find(item => item.adcode === hove
 function labelPadding(item: ProvinceMapItem): { x: number; y: number } {
   const font = 20 / zoom.value;
   return {
-    x: Math.max(2, (item.shortName.length * font) / 2 + 3 / zoom.value),
+    x: Math.max(2, (item.shortName.length * font) / 2 + 6 / zoom.value),
     y: Math.max(2, font * 0.65 + 2 / zoom.value),
   };
 }
 
 function labelPosition(item: ProvinceMapItem): { x: number; y: number } {
-  // Keep the text inside the viewport instead of hiding it when a province's
-  // anchor is close to the edge. The text shifts slightly inward; leader
-  // lines follow the shifted position.
+  // Labels are always rendered; SVG clips anything outside the viewBox.
+  // Only pull labels whose anchor is already inside the viewport inward so
+  // their text does not get cut by the border. Off-screen labels stay at their
+  // geographic position and are clipped naturally instead of being hidden by
+  // a zoom-dependent visibility rule.
   const pad = labelPadding(item);
+  const intersects = item.lx + pad.x >= view.value.x && item.lx - pad.x <= view.value.x + view.value.w
+    && item.ly + pad.y >= view.value.y && item.ly - pad.y <= view.value.y + view.value.h;
+  if (!intersects) return { x: item.lx, y: item.ly };
   return {
     x: clamp(item.lx, view.value.x + pad.x, view.value.x + view.value.w - pad.x),
     y: clamp(item.ly, view.value.y + pad.y, view.value.y + view.value.h - pad.y),
   };
-}
-
-function labelVisible(item: ProvinceMapItem): boolean {
-  // Only anchors outside the current view are hidden. Labels whose anchors
-  // are visible are clamped above, so zooming never makes a visible province
-  // lose its name merely because the text box reached the edge.
-  const pad = 2 / zoom.value;
-  return item.lx >= view.value.x - pad && item.lx <= view.value.x + view.value.w + pad
-    && item.ly >= view.value.y - pad && item.ly <= view.value.y + view.value.h + pad;
 }
 
 function choose(item: ProvinceMapItem): void {
@@ -341,7 +353,6 @@ function onKeydown(event: KeyboardEvent, item: ProvinceMapItem): void {
       <g class="province-map-labels">
         <g
           v-for="item in items"
-          v-show="labelVisible(item)"
           :key="`label-${item.adcode}`"
           class="province-label"
           :class="{ disabled: !item.selectable, selected: item.info?.province === selected }"
@@ -370,29 +381,29 @@ function onKeydown(event: KeyboardEvent, item: ProvinceMapItem): void {
 </template>
 
 <style scoped>
-.province-map { position: relative; display: flex; flex: 1; align-items: center; justify-content: center; min-height: 0; overflow: hidden; border: 1px solid rgba(255,255,255,.1); background: radial-gradient(circle at 50% 42%, rgba(38, 54, 38, .55), rgba(9, 14, 10, .9) 72%); cursor: grab; touch-action: none; }
+.province-map { position: relative; display: flex; flex: 1; align-items: center; justify-content: center; min-height: 0; overflow: hidden; border: 1px solid var(--line); background: var(--schematic-bg); cursor: grab; touch-action: none; }
 .province-map:active { cursor: grabbing; }
 .province-map-svg { display: block; width: 100%; height: 100%; }
-.province-map-svg path { fill: #232d24; stroke: #66735f; stroke-width: 1; vector-effect: non-scaling-stroke; cursor: pointer; outline: none; transition: fill .14s, stroke .14s; }
-.province-map-svg path.disabled { fill: #171c18; stroke: #3a4338; cursor: not-allowed; }
-.province-map-svg path.selectable:hover, .province-map-svg path.selectable.hovered { fill: #34472d; stroke: #d8ff62; }
-.province-map-svg path.selected { fill: rgba(216, 255, 98, .16); stroke: #d8ff62; }
-.province-map-svg path:focus-visible { stroke: #d8ff62; stroke-width: 2; }
-.province-map-svg path.province-hover-outline { fill: #34472d; stroke: #d8ff62; stroke-width: 1.5; pointer-events: none; }
+.province-map-svg path { fill: var(--schematic-land); stroke: var(--schematic-border); stroke-width: 1; vector-effect: non-scaling-stroke; cursor: pointer; outline: none; transition: fill .14s, stroke .14s; }
+.province-map-svg path.disabled { fill: var(--schematic-disabled-land); stroke: var(--schematic-disabled-border); cursor: not-allowed; }
+.province-map-svg path.selectable:hover, .province-map-svg path.selectable.hovered { fill: var(--schematic-hover-land); stroke: var(--accent); }
+.province-map-svg path.selected { fill: var(--schematic-selected-land); stroke: var(--accent); }
+.province-map-svg path:focus-visible { stroke: var(--accent); stroke-width: 2; }
+.province-map-svg path.province-hover-outline { fill: var(--schematic-hover-land); stroke: var(--accent); stroke-width: 1.5; pointer-events: none; }
 .province-label { pointer-events: none; }
-.province-label text { fill: #e2eade; stroke: #0c120d; stroke-width: 3; paint-order: stroke; font-size: 20px; font-weight: 500; text-anchor: middle; dominant-baseline: middle; pointer-events: auto; cursor: pointer; }
-.province-label.disabled text { fill: #5f695c; cursor: not-allowed; }
-.province-label.selected text { fill: #d8ff62; }
-.province-label line { stroke: rgba(216, 255, 98, .38); stroke-width: 1; vector-effect: non-scaling-stroke; }
-.province-label circle { fill: #d8ff62; }
-.province-map-readout { position: absolute; top: 10px; left: 10px; max-width: calc(100% - 60px); margin: 0; padding: 5px 9px; color: #dbe5d5; background: rgba(8, 14, 9, .86); border: 1px solid rgba(255,255,255,.13); font-size: 10px; line-height: 1.4; pointer-events: none; }
-.province-map-readout strong { margin-right: 8px; color: #f0f6ea; font-weight: 500; }
-.province-map-readout .unavailable { color: #8a9586; }
-.province-map-zoom { position: absolute; top: 10px; right: 8px; display: flex; flex-direction: column; border: 1px solid rgba(255,255,255,.16); background: rgba(8, 14, 9, .86); backdrop-filter: blur(8px); }
-.province-map-zoom button { width: 32px; height: 30px; border: 0; border-bottom: 1px solid rgba(255,255,255,.1); color: #dbe5d5; background: transparent; font-size: 15px; line-height: 1; }
+.province-label text { fill: var(--schematic-label); stroke: var(--schematic-label-halo); stroke-width: 3; paint-order: stroke; font-size: 20px; font-weight: 500; text-anchor: middle; dominant-baseline: middle; pointer-events: auto; cursor: pointer; }
+.province-label.disabled text { fill: var(--schematic-label-disabled); cursor: not-allowed; }
+.province-label.selected text { fill: var(--accent); }
+.province-label line { stroke: var(--accent-line); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.province-label circle { fill: var(--accent); }
+.province-map-readout { position: absolute; top: 10px; left: 10px; max-width: calc(100% - 60px); margin: 0; padding: 5px 9px; color: var(--text-dim); background: var(--banner-bg); border: 1px solid var(--line); font-size: 10px; line-height: 1.4; pointer-events: none; }
+.province-map-readout strong { margin-right: 8px; color: var(--text); font-weight: 500; }
+.province-map-readout .unavailable { color: var(--muted); }
+.province-map-zoom { position: absolute; top: 10px; right: 8px; display: flex; flex-direction: column; border: 1px solid var(--line); background: var(--banner-bg); backdrop-filter: blur(8px); }
+.province-map-zoom button { width: 32px; height: 30px; border: 0; border-bottom: 1px solid var(--line-soft); color: var(--text-dim); background: transparent; font-size: 15px; line-height: 1; }
 .province-map-zoom button:last-child { border-bottom: 0; font-size: 13px; }
-.province-map-zoom button:not(:disabled):hover { color: #111710; background: var(--accent); }
-.province-map-zoom button:disabled { color: #596356; opacity: .55; }
+.province-map-zoom button:not(:disabled):hover { color: var(--accent-ink); background: var(--accent-bright); }
+.province-map-zoom button:disabled { color: var(--muted); opacity: .55; }
 @media (max-width: 620px) {
   .province-label text { font-size: 22px; }
   .province-map-readout { right: 7px; bottom: 7px; font-size: 9px; }
