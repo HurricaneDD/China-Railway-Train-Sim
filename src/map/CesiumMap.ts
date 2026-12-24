@@ -1,6 +1,6 @@
 import {
   Cartesian2, Cartesian3, Cartographic, Color, ColorGeometryInstanceAttribute, EllipsoidTerrainProvider, GeometryInstance,
-  GroundPolylineGeometry, GroundPolylinePrimitive, ImageryLayer, JulianDate, PerspectiveFrustum, PolylineColorAppearance, PolylineGeometry, Primitive, Rectangle,
+  GroundPolylineGeometry, GroundPolylinePrimitive, ImageryLayer, ImageryProvider, JulianDate, PerspectiveFrustum, PolylineColorAppearance, PolylineGeometry, Primitive, Rectangle,
   createWorldImageryAsync, createWorldTerrainAsync, HeadingPitchRange, Ion, Math as CesiumMath, Matrix4,
   ScreenSpaceEventHandler, ScreenSpaceEventType, UrlTemplateImageryProvider, WebMercatorTilingScheme, Viewer,
 } from 'cesium';
@@ -51,6 +51,8 @@ export class CesiumMap {
   private provinceRailFallback?: Primitive;
   private provinceDepthTestDisabled = false;
   private provinceCameraMoving = false;
+  private pendingImageryRequests = 0;
+  private imageryRequestSerial = 0;
   private trainRenderer!: TrainRenderer;
   private cabRenderer!: CabRenderer;
   private stationLabels!: StationLabelRenderer;
@@ -221,7 +223,7 @@ export class CesiumMap {
     const basemap = BASEMAPS[tiles];
     const addLayer = (urlTemplate: string | undefined, hasAlphaChannel: boolean, credit: string) => {
       if (!urlTemplate) return;
-      const provider = this.createRasterProvider(basemap, urlTemplate, hasAlphaChannel, credit);
+      const provider = this.trackImageryProvider(this.createRasterProvider(basemap, urlTemplate, hasAlphaChannel, credit));
       const layer = new ImageryLayer(provider);
       this.viewer!.imageryLayers.add(layer);
       this.tileLayers.push(layer);
@@ -261,11 +263,57 @@ export class CesiumMap {
     });
   }
 
+  /** 统计所有影像瓦片请求，供选省加载页等待右侧地图真正就绪。 */
+  private trackImageryProvider<T extends ImageryProvider>(provider: T): T {
+    const original = provider.requestImage.bind(provider);
+    provider.requestImage = ((...args: Parameters<ImageryProvider['requestImage']>) => {
+      const result = original(...args);
+      if (!result) return result;
+      this.pendingImageryRequests++;
+      this.imageryRequestSerial++;
+      return result.finally(() => {
+        this.pendingImageryRequests = Math.max(0, this.pendingImageryRequests - 1);
+      });
+    }) as T['requestImage'];
+    return provider;
+  }
+
+  /**
+   * 等选省相机飞行结束，并等待影像瓦片请求全部落定一段时间。
+   * 超时返回 false，调用方仍可进入预览，避免慢网络永久卡在加载页。
+   */
+  async waitForProvinceMap(options?: { timeoutMs?: number; quietMs?: number }): Promise<boolean> {
+    if (!this.viewer || this.viewer.isDestroyed()) return false;
+    const timeoutMs = options?.timeoutMs ?? 12_000;
+    const quietMs = options?.quietMs ?? 600;
+    const start = performance.now();
+    const cameraDeadline = start + Math.min(timeoutMs, 4_000);
+    while (this.provinceCameraMoving && performance.now() < cameraDeadline) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    }
+    // 相机停下后给 Cesium 一点时间把最终视野的瓦片请求排入队列；
+    // 这里只等影像瓦片，不因地形服务慢/不可用而把选站界面卡到超时。
+    await new Promise<void>((resolve) => setTimeout(resolve, 800));
+    let quietSince: number | undefined;
+    while (performance.now() - start < timeoutMs) {
+      if (!this.viewer || this.viewer.isDestroyed()) return false;
+      const settled = this.pendingImageryRequests === 0;
+      if (settled) {
+        quietSince ??= performance.now();
+        if (performance.now() - quietSince >= quietMs) return true;
+      } else {
+        quietSince = undefined;
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, 80));
+    }
+    return false;
+  }
+
   private async loadBingImagery(generation: number): Promise<void> {
     this.serviceStatus = '正在加载 Bing 卫星影像，可先选择车站';
     this.onStatus?.(this.serviceStatus);
     try {
-      const provider = await withTimeout(createWorldImageryAsync(), 12_000, 'Bing 卫星影像连接超时');
+      const provider = this.trackImageryProvider(await withTimeout(createWorldImageryAsync(), 12_000, 'Bing 卫星影像连接超时'));
       if (this.disposed || generation !== this.tileGeneration || !this.viewer || this.viewer.isDestroyed()) return;
       const layer = this.viewer.imageryLayers.addImageryProvider(provider);
       this.tileLayers.push(layer);
@@ -331,6 +379,7 @@ export class CesiumMap {
     this.scenery.clear();
     this.railRenderer.clear();
     if (!segments.length) return;
+    this.provinceCameraMoving = true;
     let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
     const provinceColor = Color.fromCssColorString('#d8ff62');
     const segmentPositions: Cartesian3[][] = [];
@@ -374,10 +423,8 @@ export class CesiumMap {
       allowPicking: false,
       // 先保持 show=true 让 Cesium 完成几何/命令初始化；ready 后再按相机是否移动切换。
     }));
-    if (this.provinceRailFallback) {
-      this.viewer.camera.moveStart.addEventListener(this.onProvinceCameraMoveStart);
-      this.viewer.camera.moveEnd.addEventListener(this.onProvinceCameraMoveEnd);
-    }
+    this.viewer.camera.moveStart.addEventListener(this.onProvinceCameraMoveStart);
+    this.viewer.camera.moveEnd.addEventListener(this.onProvinceCameraMoveEnd);
     this.cameraTarget = undefined;
     this.viewer.camera.lookAtTransform(Matrix4.IDENTITY);
     const canvas = this.viewer.scene.canvas;

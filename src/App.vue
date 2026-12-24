@@ -60,8 +60,39 @@ const timeDialogOpen = ref(false);
 let clockTimer = 0;
 // 系统“深色外观”媒体查询；仅在“跟随系统”时影响界面主题。
 let systemThemeQuery: MediaQueryList | null = null;
-interface ProvinceLoadingState { province: string; percent: number; detail: string }
+interface ProvinceLoadingState { province: string; percent: number; detail: string; barLabel?: string; indeterminate?: boolean }
 const provinceLoading = ref<ProvinceLoadingState | null>(null);
+const provinceClosing = ref(false);
+// 进度条显示值以 rAF 逼近目标，避免下载/解析阶段的百分比突变。
+const provinceDisplayPercent = ref(0);
+let provinceProgressFrame = 0;
+let provinceProgressTarget = 0;
+
+function stopProvinceProgress(): void {
+  if (provinceProgressFrame) cancelAnimationFrame(provinceProgressFrame);
+  provinceProgressFrame = 0;
+  provinceProgressTarget = 0;
+}
+
+function stepProvinceProgress(): void {
+  const diff = provinceProgressTarget - provinceDisplayPercent.value;
+  if (diff <= 0.05) {
+    provinceDisplayPercent.value = provinceProgressTarget;
+    provinceProgressFrame = 0;
+    return;
+  }
+  provinceDisplayPercent.value = Math.min(
+    provinceProgressTarget,
+    provinceDisplayPercent.value + Math.max(0.16, diff * 0.085),
+  );
+  provinceProgressFrame = requestAnimationFrame(stepProvinceProgress);
+}
+
+watch(() => provinceLoading.value?.percent, (percent) => {
+  if (percent === undefined) return;
+  provinceProgressTarget = Math.max(provinceProgressTarget, percent);
+  if (!provinceProgressFrame) provinceProgressFrame = requestAnimationFrame(stepProvinceProgress);
+});
 
 function formatBytes(bytes: number | null | undefined): string {
   if (!bytes || bytes <= 0) return '未知';
@@ -158,6 +189,7 @@ onBeforeUnmount(() => {
   session.stop();
   horn.stop();
   window.clearInterval(clockTimer);
+  stopProvinceProgress();
   systemThemeQuery?.removeEventListener('change', handleSystemThemeChange);
   window.removeEventListener('keydown', keyDown);
   window.removeEventListener('keyup', keyUp);
@@ -340,10 +372,19 @@ function resetProvince(): void {
 async function selectProvince(name: string): Promise<void> {
   if (busy.value || !name) return;
   busy.value = true;
-  provinceLoading.value = { province: name, percent: 0, detail: '正在准备线路数据' };
+  stopProvinceProgress();
+  provinceDisplayPercent.value = 0;
+  provinceClosing.value = false;
+  const sourceFile = session.railway.byProvince(name)?.file.split('/').pop() ?? '线路数据';
+  provinceLoading.value = { province: name, percent: 0, detail: '正在准备线路数据', barLabel: sourceFile };
   try {
     await session.railway.load(name, (progress) => {
-      provinceLoading.value = { province: name, percent: provinceProgressPercent(progress), detail: provinceProgressDetail(progress) };
+      provinceLoading.value = {
+        province: name,
+        percent: provinceProgressPercent(progress),
+        detail: provinceProgressDetail(progress),
+        barLabel: sourceFile,
+      };
     });
     // 首次进入时 Viewer 可能仍在初始化；等地图就绪后再切换分栏并绘制省级预览。
     if (!(await ensureMap())) {
@@ -351,7 +392,7 @@ async function selectProvince(name: string): Promise<void> {
       return;
     }
     const provinceStations = session.stations.stations.filter((station) => station.province === name);
-    provinceLoading.value = { province: name, percent: 99, detail: `正在载入 ${provinceStations.length} 个有坐标车站并绘制预览` };
+    provinceLoading.value = { province: name, percent: 99, detail: `正在载入 ${provinceStations.length} 个有坐标车站并绘制预览`, barLabel: '车站几何' };
     // 数据加载成功后才切换到预览步骤；失败时停留在省份选择，便于重试。
     selectedProvince.value = name;
     selectingMap.value = false;
@@ -362,15 +403,28 @@ async function selectProvince(name: string): Promise<void> {
     const segments = [...session.railway.network.segments.values()].filter((segment) => segment.properties.province === name);
     map.value?.showProvinceRailway(segments);
     armProvincePicking();
-    await new Promise<void>((resolve) => setTimeout(resolve, 50));
-    provinceLoading.value = { province: name, percent: 100, detail: '加载完成，正在进入省份地图预览' };
-    await new Promise<void>((resolve) => setTimeout(resolve, 120));
+    // 数据已就绪但右侧影像/地形瓦片还在请求：继续留在进度页，避免进入空白地图。
+    provinceLoading.value = { province: name, percent: 99, detail: '正在加载地图数据', barLabel: '地图瓦片', indeterminate: true };
+    const mapReady = await (map.value?.waitForProvinceMap() ?? Promise.resolve(false));
+    // 完成态继续保持圆点动画并淡出遮罩，避免 100% 进度条闪一下就消失。
+    provinceLoading.value = {
+      province: name,
+      percent: 100,
+      detail: mapReady ? '加载完成，正在进入省份地图预览' : '地图加载较慢，先进入省份地图预览',
+      barLabel: '地图瓦片',
+      indeterminate: true,
+    };
+    provinceClosing.value = true;
+    await new Promise<void>((resolve) => setTimeout(resolve, 200));
     if (!provinceStations.length) {
       notify('该省份没有带坐标车站，可在已有线路区域直接选点');
     }
   } catch (error) {
     notify(error instanceof Error ? error.message : '线路加载失败', true);
   } finally {
+    stopProvinceProgress();
+    provinceDisplayPercent.value = 0;
+    provinceClosing.value = false;
     provinceLoading.value = null;
     busy.value = false;
   }
@@ -790,15 +844,23 @@ async function retryData(): Promise<void> {
       <TimeSettingsDialog :use-real-time="settings.timeUseRealTime" :day-night="settings.timeDayNight" :time-value="clockValue" @close="timeDialogOpen = false" @apply="applyTimeDialog" />
     </div>
     <div v-if="mapBooting || (busy && !provinceLoading)" class="loading-indicator"><span class="spinner" />{{ mapBooting ? '正在初始化三维地图…' : '正在处理线路数据' }}</div>
-    <div v-if="provinceLoading" class="province-loading" role="status" aria-live="polite" aria-busy="true">
+    <div v-if="provinceLoading" class="province-loading" :class="{ 'is-closing': provinceClosing }" role="status" aria-live="polite" aria-busy="true">
       <section class="province-loading-card">
-        <p class="eyebrow">PROVINCE DATA · 省份数据</p>
-        <h2>正在加载线路和车站数据…</h2>
-        <p class="province-loading-province">{{ provinceLoading.province }}</p>
-        <div class="province-loading-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(provinceLoading.percent)" :aria-valuetext="provinceLoading.detail">
-          <div class="province-loading-fill" :style="{ width: `${Math.max(2, provinceLoading.percent)}%` }" />
+        <div class="province-loading-heading">
+          <h2>正在加载线路和车站数据…</h2>
+          <p class="province-loading-province">{{ provinceLoading.province }}</p>
         </div>
-        <div class="province-loading-meta"><span>{{ provinceLoading.detail }}</span><b>{{ Math.round(provinceLoading.percent) }}%</b></div>
+        <div class="province-loading-status">
+          <span>{{ provinceLoading.detail }}</span>
+          <b v-if="!provinceLoading.indeterminate">{{ Math.round(provinceDisplayPercent) }}%</b>
+        </div>
+        <div v-if="provinceLoading.indeterminate" class="province-loading-dots" role="progressbar" aria-label="正在加载地图数据">
+          <span v-for="dot in 5" :key="dot" :style="{ animationDelay: `${(dot - 1) * 0.16}s` }" />
+        </div>
+        <div v-else class="province-loading-track" role="progressbar" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(provinceDisplayPercent)" :aria-valuetext="provinceLoading.detail">
+          <div class="province-loading-fill" :style="{ width: `${Math.max(2, provinceDisplayPercent)}%` }" />
+          <span class="province-loading-bar-label">{{ provinceLoading.barLabel }}</span>
+        </div>
       </section>
     </div>
     <div v-if="toastMessage" class="toast" :class="toastKind" role="status">{{ toastMessage }}<button @click="toastMessage = ''">×</button></div>

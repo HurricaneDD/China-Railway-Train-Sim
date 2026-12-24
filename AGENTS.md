@@ -340,7 +340,7 @@ China-Railway-Train-Sim-Kimi/
 - 桌面端（≥960 px）省份预览第二步改为左右分栏：`.new-game-panel.split-map-mode` 占满左 40% 屏宽、独立面板（`--panel-solid`，右侧分隔线，去掉浮层投影），右侧 60% 完整留给 Cesium 地图；面板不再浮在地图之上，`App.vue` 也只在省份选择第一步渲染 `.map-shade`。≤960 px 回退为原浮层面板（`left: 24px; width: 410px`），移动端不受影响。车站搜索、地图选点、地图点选交互不变。选择省份后，`App` 给 `.app-shell` 加 `is-split-map`；≥960 px 时 `.app-shell.is-split-map .map-canvas` 真正缩到 `left: 40%`（右侧 60%），左侧 40% 不再渲染地图，而不是被面板遮住。`MapView` 用 `ResizeObserver` 监听容器尺寸并调用 `CesiumMap.resize()`（封装 `viewer.resize()`）；`App.selectProvince` 在 `selectedProvince` 切换后先 `await nextTick()`、再 `map.resize()`，然后按整张 60% 画布取景（`provinceOverviewRectangle` 使用默认 `rightPaneFraction=1`），因此省份自然居中于右侧地图。≤960 px 不加宽屏限制，仍保持整屏地图 + 浮层面板。
 - 省份线路的即时/移动态预览：`GroundPolylinePrimitive` 需要 Cesium 异步构建贴地几何并等待地形分类，大省（如四川约 12,700 条区段）会在车站圆点出现后数秒才显示线路；缩放/拖动时逐实例贴地分类也会明显拖慢帧率。`CesiumMap.showProvinceRailway` 现在同步构建一层批量 `Primitive`（每条区段一个 `PolylineGeometry`，但整层只有一个绘制命令，而不是上万条各带 Material 的 `PolylineCollection`）作为即时与相机移动期间的线路；贴地几何先保持 `show:true`，让 Cesium 完成几何/分类命令与着色器初始化，检测到 `ready` 且分类着色器可用后才在相机移动时隐藏。
 - 相机 `moveStart` 时显示批量折线、隐藏贴地几何并临时关闭 `globe.depthTestAgainstTerrain`，`moveEnd` 且贴地几何 ready 后换回贴地几何并恢复深度测试；若贴地几何迟迟未就绪，则一直使用批量折线。清理、切换省份、进入驾驶或销毁 Viewer 时会移除两层线路并恢复深度测试。已知边界：相机移动/等待地形期间折线是椭球面叠加，极端倾斜或近距离可能与地形有偏差；相机静止且贴地几何就绪后会恢复贴地显示。
-- 点击省份后立即显示全屏 `province-loading` 遮罩：“正在加载线路和车站数据…”，带百分比进度条和当前阶段说明。`fetchJson` 使用流式 `ReadableStream` 按 `Content-Length` 报告下载字节；`RailNetwork.loadProvince` 每 500 个 feature 上报解析进度并让出事件循环，随后报告车站数与预览绘制阶段（99%），100% 后短暂停留再关闭。进度条使用真实下载字节和 feature 计数，不是定时动画。
+- 点击省份后立即显示全屏 `province-loading` 遮罩：“正在加载线路和车站数据…”，带百分比进度条和当前阶段说明。加载卡片已去掉“PROVINCE DATA · 省份数据”眉标；标题与省份名同排放置，省份名在右侧且字号大于标题（电脑端 40 px 对 32 px）。≥960 px 时卡片宽 860 px、内边距 38/40/34 px，标题 32 px、详情 14 px、百分比 22 px、轨道 26/34 px（移动/电脑）、圆点 12 px；窄屏保留较小尺寸。阶段详情（如“正在准备线路数据 / 正在下载线路数据 · 字节数 / 正在解析线路几何 · 进度 / 正在加载地图数据”）现在居中显示在标题下方、进度条上方，颜色仍为主题 `--muted`；百分比仍显示在该行右侧。确定进度条的中央覆盖显示 `barLabel`（线路阶段为当前分省文件名，如 `630000-青海省.geojson`；车站/地图阶段为“车站几何”/“地图瓦片”）的卡片底色标签；进度条填充使用 `--accent`→`--accent-bright` 渐变（不依赖 color-mix，旧 Chromium 也能显示）。地图阶段仍改为 5 点动画（居中、8 px 间距、延迟 0/0.16/0.32/0.48/0.64 s），隐藏百分比。`fetchJson` 使用流式 `ReadableStream` 按 `Content-Length` 报告下载字节；`RailNetwork.loadProvince` 每 500 个 feature 上报解析进度并让出事件循环，随后报告车站数与预览绘制阶段（99%）。下载/解析阶段显示的百分比用 `requestAnimationFrame` 逐帧逼近目标值（只增不减），避免进度回调的突变。车站与线路绘制完成后不再停在第 99% 的进度条：进度条位置切换为 5 个圆点的 indeterminate 动画（5 点居中、间距 8 px，CSS 延迟 0/0.16/0.32/0.48/0.64 s，从左到右循环渐亮渐暗），隐藏百分比数字，文案改为“正在加载地图数据”；同时调用 `CesiumMap.waitForProvinceMap()` 等待相机飞行结束和本轮影像瓦片请求全部落定（Cesium 各影像 provider 的 `requestImage` 被统一包裹计数，含高德/百度/ArcGIS/Bing）；稳定 600 ms 后进入完成态：仍保留 5 点动画，遮罩以 180 ms 淡出后关闭，不再短暂切回 100% 条形进度，避免完成时进度条跳起又瞬间消失。超时 12 秒则显示“地图加载较慢，先进入省份地图预览”并继续进入，避免慢网络卡死。该等待只针对影像瓦片，不因地形服务慢/不可用而阻塞；线路百分比来自真实下载字节与 feature 计数，地图阶段由真实瓦片请求状态驱动。
 - 省级地图是简化显示资产：由 `china_province_full.geojson` 兰伯特投影、Douglas-Peucker 简化并保留省界内环（北京/天津等飞地）生成，路径和标签只用于选省，不参与距离、拓扑、车站搜索或存档。澳门特别行政区虽有 65 个线路 feature，但车站数据为 0，未绘制且由 `HIDDEN_START_PROVINCES` 排除；`provinces_index.json` 与其他界面仍保留 33 个省级文件。
 - 第二步标题使用 `h2.compact`（22 px）；面板宽度保持 450 px（≤900 px 为 410 px、≤600 px 全宽）。为把纵向空间留给车站名录，省份条高度由 56 px 压缩到 43 px，并收紧新游戏面板头部、标签页、搜索框、结果标题和页脚的内边距；1440×900 下车站名录可视高度由 393 px 增至 463 px（900×800 由 293 px 增至 363 px），可多显示约一行车站。
 - 车站名录行高由 66 px 压缩到 43 px（上下内边距 13 → 9 px），省份/市区小字从站名下方移到站名右侧；1440×900 下列表 463 px 高可显示约 10–11 行。直辖市（北京/上海/天津/重庆）不再重复显示市名：`stationRegionLabel` 从 `address` 前导部分解析区/县，显示“北京市 朝阳区”；普通省份仍为“江苏省 · 镇江市”。现有 123 个直辖市车站地址全部可解析出区/县，地址缺失或无法匹配时只显示一次市名，不虚构区划。
@@ -1351,3 +1351,38 @@ D:/APPS/miniconda3/python.exe data/scripts/verify_outputs.py
 - 根因：`ProvinceMap.vue` 原先所有视口统一使用 `DEFAULT_ZOOM=2`、`DEFAULT_CENTER=(640,480)`，在桌面宽面板下只显示东部，新疆/西藏被裁掉。
 - 改动：默认视野改为按视口宽度取值。≥960 px 使用 1.4 倍、中心 `(530,505)`，视野约 x=172.9–887.1、y=203.8–806.3，可同时看到新疆/西藏、东部沿海与台湾；<960 px 保留原 2.0 倍、`(640,480)`，避免手机上整图过密。`复位` 也按当前视口重新计算默认缩放与中心。
 - 验证：8062 + headless Chromium 2021×1195 实测桌面 `viewBox="172.86 203.75 714.29 602.50"`，新疆/西藏/青海/甘肃与台湾均可见；959×800 紧凑视口仍为 `390.00 269.13 500.00 421.75`，未改变手机默认视野。`npx vitest run tests` 32 文件、202 项通过；`npm run build`（含 verify:dist）通过。正式数据、拓扑、动力学与 V1 存档未修改。
+
+### 2026-12-18 — 选省进度页等待右侧瓦片地图加载
+
+- 用户要求：选择省份并下载完车站数据后，应等右侧瓦片地图加载完毕再进入选择车站界面；进度条此时应显示“正在加载地图数据”。
+- 根因：`selectProvince` 在 `showProvinceRailway` 启动相机飞行后仅等待 170 ms 就关闭 `province-loading`，此时右侧影像/地形瓦片尚未请求或尚未落定，用户先看到空白地图。
+- 改动：`CesiumMap` 统一包裹每个影像 provider 的 `requestImage`，维护 `pendingImageryRequests`/`imageryRequestSerial`；新增 `waitForProvinceMap({timeoutMs=12000, quietMs=600})`，先等相机飞行结束（最多 4 秒），再留 800 ms 让最终视野瓦片入队，随后等待影像请求计数归零并稳定 600 ms。只等影像瓦片，不因地形服务超时阻塞。`App.selectProvince` 在绘制车站与线路后把进度页保持在 99%、文案设为“正在加载地图数据”，等 `waitForProvinceMap()` 成功后才切到 100% 并关闭；12 秒超时时显示“地图加载较慢，先进入省份地图预览”。
+- 验证：8062 + headless Chromium 选择青海省，进度页从约 0.7 s 起稳定显示“正在加载地图数据”/99%，影像请求计数先升到 64、随后归零；约 4.4 s 切到“加载完成，正在进入省份地图预览”/100%，4.9 s 关闭遮罩，控制台无错误。`npx vitest run tests` 32 文件、202 项通过；`npm run build`（含 verify:dist）通过。正式数据、拓扑、动力学与 V1 存档未修改。
+
+### 2026-12-21 — 选省加载进度平滑与地图加载圆点动画
+
+- 用户要求：线路数据下载/解析时进度条要平滑、不要突变；进入地图瓦片加载阶段时进度条不要卡在 99%，改为 5 个点从左到右循环渐亮渐暗，表示正在加载。
+- 改动 `App.vue`：新增 `provinceDisplayPercent` 和 `requestAnimationFrame` 逼近逻辑，目标值只增不减，进度条宽度按平滑值渲染，去掉固定 99% 的停顿；`ProvinceLoadingState` 增加 `indeterminate`。地图加载阶段模板改为渲染 5 个圆点（CSS `animation-delay` 0/0.16/0.32/0.48/0.64 s），隐藏百分比数字，详情文案保持“正在加载地图数据”；完成后再切回 100% 并关闭。
+- 改动 `src/style.css`：新增 `.province-loading-dots` 与 `province-loading-dot` 关键帧（5 个 9 px 圆点均匀铺开、逐个亮起再渐暗，1.4 s 循环）；进度填充去掉 CSS width transition，避免与逐帧平滑叠加产生拖尾。
+- 验证：8062 + headless Chromium 选择青海省，线路阶段进度条显示值 0.1 s 约 10%、0.4 s 约 28%（单调平滑）；进入地图阶段后显示 5 个点、延迟 0/0.16/0.32/0.48/0.64 s、无百分比数字，文案“正在加载地图数据”；约 7.5 s 显示“加载完成，正在进入省份地图预览”/100%，7.9 s 关闭遮罩，控制台无错误。`npx vitest run tests` 32 文件、202 项通过；`npm run build`（含 verify:dist）通过。正式数据、拓扑、动力学与 V1 存档未修改。
+
+### 2026-12-21 — 选省加载圆点收窄与完成时进度条闪烁修复
+
+- 用户反馈：5 个点之间的间距需要缩窄；地图加载结束后进度条会在一瞬间重新跳起显示，然后又瞬间消失。
+- 根因：圆点此前使用 `space-between` 铺满整条进度区域，间距过大；完成态把 `indeterminate` 改回 false 并以 100% 渲染 120 ms，模板从圆点切回满宽进度条再卸载，形成“闪一下”的假进度。
+- 改动：`src/style.css` 的 `.province-loading-dots` 改为居中、`gap: 8px`；`App.vue` 新增 `provinceClosing`，地图就绪后的完成态保持 `indeterminate: true`（继续显示圆点、隐藏百分比），给遮罩加 `is-closing` 并在 180 ms 淡出后卸载，不再渲染 100% 条形进度。线路阶段仍保持 rAF 平滑进度。
+- 验证：8062 + headless Chromium 2021×1195/1848×914 选择青海省，圆点间距实测 17 px（9 px 圆点 + 8 px gap），无百分比数字；进入地图阶段后直到关闭前未再出现进度条/百分比状态（flash=false）；完成态显示“加载完成，正在进入省份地图预览”并淡出；控制台无错误。`npx vitest run tests` 32 文件、202 项通过；`npm run build`（含 verify:dist）通过。正式数据、拓扑、动力学与 V1 存档未修改。
+
+### 2026-12-21 — 选省加载卡片放大与标题/省份横排
+
+- 用户要求：电脑端“正在加载线路和车站数据”小窗口整体更大、各类文字更大；删除“PROVINCE DATA · 省份数据”小字；省份名称显示在标题右侧且比标题更大。
+- 改动 `App.vue`：移除加载卡片的 `.eyebrow`，用 `.province-loading-heading` 横排 `h2` 与 `.province-loading-province`。
+- 改动 `src/style.css`：基础卡片宽度 600 px、标题 24 px、省份 30 px；≥960 px 卡片宽 `min(860px, calc(100vw - 48px))`、内边距 38/40/34 px、标题 32 px、省份 40 px、详情 14 px、百分比 22 px、轨道/圆点 12 px；≤620 px 保持紧凑并缩小标题/省份。省份名使用 `margin-left:auto`，窄屏放不下时换行仍靠右。
+- 验证：8062 + headless Chromium 1848×914 选择新疆维吾尔自治区，加载中卡片 860×209 px，标题 32 px（372 px 宽）、省份 40 px（316 px 宽）、详情 14 px，标题与省份同一行且无 PROVINCE DATA 眉标；此前的地图阶段 5 点动画、结束淡出、无进度条回跳仍生效。`npx vitest run tests` 32 文件、202 项通过；`npm run build`（含 verify:dist）通过。正式数据、拓扑、动力学与 V1 存档未修改。
+
+### 2026-12-22 — 选省加载状态居中与进度条文件标签
+
+- 用户要求：把“正在准备线路数据 / 正在下载线路数据 / 正在加载车站几何”这一行灰色小字放在对话框的中上方居中；进度条中心显示当前加载的内容或文件，模仿参考加载条的居中文字风格；不改主题色。
+- 改动 `App.vue`：`ProvinceLoadingState` 增加 `barLabel`；`selectProvince` 从省份索引取当前文件名（如 `630000-青海省.geojson`）作为线路阶段标签，地图阶段为“地图瓦片”。详情行移到标题下方、进度条上方，百分比仍在该行右侧；确定进度条的填充层中央叠加文件/内容标签。
+- 改动 `src/style.css`：新增 `.province-loading-status`（灰色、居中，两侧留出百分比空间）与 `.province-loading-bar-label`（卡片底色标签）；进度条改为 26 px（≤959）/34 px（≥960）以容纳文字，填充改为 `linear-gradient(var(--accent), var(--accent-bright))`，避免旧 Chromium 不支持 `color-mix` 导致填充透明；圆点区高度与进度条一致。主题令牌未改。
+- 验证：8062 + headless Chromium 1848×914 选择青海省，线路阶段状态行 `x=535,w=778,y=461` 居中，百分比在右，进度条 `535,496,778×34`，中心标签 `630000-青海省.geojson`（175×22），填充宽度随进度平滑变化；进入地图阶段状态行居中显示“正在加载地图数据”，5 点动画保留，结束后正常淡出。`npx vitest run tests` 32 文件、202 项通过；`npm run build`（含 verify:dist）通过。正式数据、拓扑、动力学与 V1 存档未修改。
