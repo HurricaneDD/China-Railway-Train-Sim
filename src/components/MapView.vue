@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { CesiumMap } from '../map/CesiumMap';
 import type { GameSession } from '../core/session';
 import type { MapTileId } from '../map/basemap';
@@ -15,6 +15,7 @@ const showStatus = computed(() =>
 );
 let map = new CesiumMap();
 let disposed = false;
+let resizeObserver: ResizeObserver | undefined;
 
 async function initialize(): Promise<void> {
   try {
@@ -48,8 +49,26 @@ async function retry(): Promise<void> {
 
 defineExpose({ retry });
 watch(() => props.mapTiles, (tiles) => map.setMapTiles(tiles));
-onMounted(initialize);
-onBeforeUnmount(() => { disposed = true; map.destroy(); });
+onMounted(() => {
+  // 分栏/驾驶布局只改变容器 CSS 尺寸，Cesium 需要显式 resize。
+  if (container.value && typeof ResizeObserver !== 'undefined') {
+    resizeObserver = new ResizeObserver(() => map.resize());
+    resizeObserver.observe(container.value);
+  }
+  void initializeAfterPaint();
+});
+
+/**
+ * 先让省份选择/驾驶界面完成一帧绘制，再同步创建 Viewer。
+ * Cesium Viewer 构造（WebGL 上下文、着色器编译）是主线程重活，在同一帧内执行仍会阻塞绘制；
+ * 连续两帧可保证至少一次绘制已经发生。
+ */
+async function initializeAfterPaint(): Promise<void> {
+  await nextTick();
+  await new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())));
+  if (!disposed) await initialize();
+}
+onBeforeUnmount(() => { disposed = true; resizeObserver?.disconnect(); map.destroy(); });
 </script>
 
 <template>
@@ -62,6 +81,6 @@ onBeforeUnmount(() => { disposed = true; map.destroy(); });
 </template>
 
 <style scoped>
-.map-service-status { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 12; display: flex; align-items: center; gap: 10px; max-width: min(92vw, 720px); padding: 10px 14px; background: #1b251eef; border: 1px solid #74835e; color: #eff5e7; font-size: 12px; }
-.map-service-status button { flex-shrink: 0; padding: 5px 8px; border: 1px solid #81916d; color: #d8ff62; background: transparent; cursor: pointer; }
+.map-service-status { position: fixed; left: 50%; bottom: 10px; transform: translateX(-50%); z-index: 12; display: flex; align-items: center; gap: 10px; max-width: min(92vw, 720px); padding: 10px 14px; background: var(--service-status-bg); border: 1px solid var(--service-status-border); color: var(--service-status-text); font-size: 12px; }
+.map-service-status button { flex-shrink: 0; padding: 5px 8px; border: 1px solid var(--service-status-button-border); color: var(--accent); background: transparent; cursor: pointer; }
 </style>

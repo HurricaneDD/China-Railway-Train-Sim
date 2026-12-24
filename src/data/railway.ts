@@ -1,7 +1,8 @@
-import { APP_CONFIG } from '../config';
+import { APP_CONFIG, type RailwayDataSource } from '../config';
+import { deserializeFgb } from './flatgeobufLoader';
 import type { LonLat, ProvinceInfo, RailNode, RailProperties, RailSegment, SnapResult } from '../types';
 import { bearing, distance, nearestOnSegment, pointAt } from '../utils/geo';
-import { fetchJson } from '../utils/assets';
+import { fetchBinary, fetchJson, type FetchProgress, type FetchProgressHandler } from '../utils/assets';
 
 export interface RailBoundary {
   offset: number;
@@ -40,7 +41,28 @@ interface RawProvince {
 }
 
 /** Injectable so the development inspector can resolve nested-page data paths in dev and build. */
-export type JsonFetcher = <T>(path: string) => Promise<T>;
+export type JsonFetcher = <T>(path: string, onProgress?: FetchProgressHandler) => Promise<T>;
+
+/** FlatGeobuf 等二进制数据取数；注入以便测试与嵌套页面复用。 */
+export type BinaryFetcher = (path: string, onProgress?: FetchProgressHandler) => Promise<ArrayBuffer>;
+
+/** 增强数据的 OSM 标签为字符串；正式数据无该键，返回 undefined。 */
+function optionalTag(raw: Record<string, unknown>, key: string): string | undefined {
+  const value = raw[key];
+  return typeof value === 'string' && value.trim() ? value.trim() : undefined;
+}
+
+export interface ProvinceLoadProgress {
+  phase: 'download' | 'parse' | 'done';
+  /** Progress within the current phase, 0..1. */
+  ratio: number;
+  loadedBytes?: number;
+  totalBytes?: number | null;
+  featuresDone?: number;
+  featuresTotal?: number;
+}
+
+export type ProvinceLoadProgressHandler = (progress: ProvinceLoadProgress) => void;
 
 // Alias lookups keep existing V1 save IDs valid without rendering duplicate geometry.
 class SegmentMap extends Map<string, RailSegment> {
@@ -82,45 +104,100 @@ export class RailNetwork {
   private segmentOrder = new Map<string, number>();
   private segmentSequence = 0;
 
-  constructor(private readonly loadJson: JsonFetcher = fetchJson) {}
+  constructor(
+    private readonly loadJson: JsonFetcher = fetchJson,
+    private readonly loadBinary: BinaryFetcher = fetchBinary,
+    private readonly source: RailwayDataSource = 'formal',
+  ) {}
 
-  async loadProvince(province: ProvinceInfo): Promise<{ segments: number; nodes: number }> {
-    if (this.loadedProvinces.has(province.adcode)) return { segments: this.segments.size, nodes: this.nodes.size };
-    const data = await this.loadJson<RawProvince>(province.file);
+  async loadProvince(province: ProvinceInfo, onProgress?: ProvinceLoadProgressHandler): Promise<{ segments: number; nodes: number }> {
+    if (this.loadedProvinces.has(province.adcode)) {
+      onProgress?.({ phase: 'done', ratio: 1 });
+      return { segments: this.segments.size, nodes: this.nodes.size };
+    }
+    const downloadProgress = onProgress ? (progress: FetchProgress) => {
+      const totalBytes = progress.totalBytes ?? province.size_bytes;
+      onProgress({
+        phase: 'download',
+        ratio: progress.totalBytes ? progress.ratio : Math.min(1, progress.loadedBytes / Math.max(1, province.size_bytes)),
+        loadedBytes: progress.loadedBytes,
+        totalBytes,
+      });
+    } : undefined;
+    // 新版：增强 FGB → 增强/正式 GeoJSON；旧版：仅正式 GeoJSON。任一级失败自动降级。
+    const candidates: Array<{ path: string; binary: boolean }> = [];
+    const fileName = province.file.split('/').pop() ?? province.file;
+    if (this.source === 'enriched') {
+      candidates.push({ path: `enriched/fgb/${fileName.replace(/\.geojson$/, '.fgb')}`, binary: true });
+    }
+    candidates.push({ path: province.file, binary: province.file.endsWith('.fgb') });
+    if (province.fallbackFile) candidates.push({ path: province.fallbackFile, binary: false });
+    const attempts: Array<{ path: string; binary: boolean }> = [];
+    for (const candidate of candidates) {
+      if (!attempts.some((attempt) => attempt.path === candidate.path)) attempts.push(candidate);
+    }
+    let data: RawProvince | undefined;
+    let lastError: unknown;
+    for (const attempt of attempts) {
+      try {
+        if (attempt.binary) {
+          const buffer = await this.loadBinary(attempt.path, downloadProgress);
+          onProgress?.({ phase: 'parse', ratio: 0 });
+          data = await deserializeFgb(buffer);
+          onProgress?.({ phase: 'parse', ratio: 1, featuresDone: data.features.length, featuresTotal: data.features.length });
+        } else {
+          data = await this.loadJson<RawProvince>(attempt.path, downloadProgress);
+        }
+        break;
+      } catch (error) {
+        lastError = error;
+      }
+    }
+    if (!data) throw lastError instanceof Error ? lastError : new Error(`${province.province}线路数据加载失败`);
     if (data.type !== 'FeatureCollection' || !Array.isArray(data.features)) throw new Error(`${province.province}线路数据格式不正确`);
-    data.features.forEach((feature, featureIndex) => {
+    const featureTotal = data.features.length;
+    onProgress?.({ phase: 'parse', ratio: 0, featuresDone: 0, featuresTotal: featureTotal });
+    for (let featureIndex = 0; featureIndex < featureTotal; featureIndex++) {
+      const feature = data.features[featureIndex];
       const properties = this.readProperties(feature.properties, province.province);
-      if (!properties || feature.geometry?.type !== 'MultiLineString') return;
+      if (!properties || feature.geometry?.type !== 'MultiLineString') continue;
       const dedupeKey = `${properties.osmId}:${properties.layer}`;
       let parts = this.featureParts.get(dedupeKey);
       if (!parts) {
         parts = [];
         this.featureParts.set(dedupeKey, parts);
       }
-      feature.geometry.coordinates.forEach((rawPoints, partIndex) => {
+      const coordinates = feature.geometry.coordinates;
+      for (let partIndex = 0; partIndex < coordinates.length; partIndex++) {
+        const rawPoints = coordinates[partIndex];
         const points = rawPoints.filter((point) => point.length >= 2 && Number.isFinite(point[0]) && Number.isFinite(point[1])).map(([lon, lat]) => ({ lon, lat }));
-        if (points.length < 2) return;
+        if (points.length < 2) continue;
         const id = `${province.adcode}:${featureIndex}:${partIndex}`;
-        const existingId = parts!.find((candidateId) => {
+        const existingId = parts.find((candidateId) => {
           const candidate = this.segments.get(candidateId)!;
           return candidate.points.length === points.length && candidate.points.every((point, index) => point.lon === points[index].lon && point.lat === points[index].lat);
         });
         if (existingId) {
           this.segments.alias(id, existingId);
-          return;
+          continue;
         }
         const cumulative = [0];
         for (let i = 1; i < points.length; i++) cumulative.push(cumulative[i - 1] + distance(points[i - 1], points[i]));
-        if (cumulative[cumulative.length - 1] < 0.1) return;
+        if (cumulative[cumulative.length - 1] < 0.1) continue;
         const segment: RailSegment = { id, properties, points, cumulative, length: cumulative[cumulative.length - 1], startNode: '', endNode: '' };
         segment.startNode = this.connectNode(points[0], properties, id);
         segment.endNode = this.connectNode(points[points.length - 1], properties, id);
         this.segments.set(id, segment);
         this.segmentOrder.set(id, this.segmentSequence++);
         this.indexSegment(segment);
-        parts!.push(id);
-      });
-    });
+        parts.push(id);
+      }
+      if (onProgress && (featureIndex % 500 === 0 || featureIndex === featureTotal - 1)) {
+        onProgress({ phase: 'parse', ratio: (featureIndex + 1) / featureTotal, featuresDone: featureIndex + 1, featuresTotal: featureTotal });
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      }
+    }
+    onProgress?.({ phase: 'done', ratio: 1, featuresDone: featureTotal, featuresTotal: featureTotal });
     this.loadedProvinces.add(province.adcode);
     // New endpoints or interior shared vertices can change old topology. Invalidate the
     // lazy caches instead of rebuilding every loaded province on the next movement tick.
@@ -384,6 +461,15 @@ export class RailNetwork {
       layer: typeof raw.layer === 'number' ? raw.layer : 0,
       bridge: raw.bridge === 'T',
       tunnel: raw.tunnel === 'T',
+      maxspeed: optionalTag(raw, 'maxspeed'),
+      electrified: optionalTag(raw, 'electrified'),
+      voltage: optionalTag(raw, 'voltage'),
+      frequency: optionalTag(raw, 'frequency'),
+      gauge: optionalTag(raw, 'gauge'),
+      usage: optionalTag(raw, 'usage'),
+      service: optionalTag(raw, 'service'),
+      tracks: optionalTag(raw, 'tracks'),
+      'railway:ref': optionalTag(raw, 'railway:ref'),
     };
   }
 
@@ -442,30 +528,63 @@ export class RailNetwork {
 
 export class RailwayRepository {
   readonly network: RailNetwork;
+  readonly source: RailwayDataSource;
   provinces: ProvinceInfo[] = [];
+  private indexLoaded = false;
   private loading = new Map<string, Promise<unknown>>();
 
-  constructor(private readonly loadJson: JsonFetcher = fetchJson) {
-    this.network = new RailNetwork(loadJson);
+  constructor(
+    private readonly loadJson: JsonFetcher = fetchJson,
+    private readonly loadBinary: BinaryFetcher = fetchBinary,
+    options: { source?: RailwayDataSource } = {},
+  ) {
+    this.source = options.source ?? 'formal';
+    this.network = new RailNetwork(loadJson, loadBinary, this.source);
   }
 
   async loadIndex(): Promise<void> {
-    if (this.provinces.length) return;
+    if (this.indexLoaded) return;
     const data = await this.loadJson<ProvinceIndex>('provinces_index.json');
     if (data.type !== 'province_index' || !Array.isArray(data.provinces)) throw new Error('分省线路索引格式不正确');
     this.provinces = data.provinces;
+    if (this.source === 'enriched') await this.mergeEnrichedIndex();
+    this.indexLoaded = true;
+  }
+
+  /**
+   * 新版索引：尝试用 enriched/provinces_index.json 把分省来源指向 data/enriched/，
+   * 原正式路径留作 fallbackFile。索引缺失或格式异常时静默保持旧版，不算错误。
+   */
+  private async mergeEnrichedIndex(): Promise<void> {
+    try {
+      const enriched = await this.loadJson<{ provinces?: Array<{ adcode?: unknown; file?: unknown }> }>('enriched/provinces_index.json');
+      if (!Array.isArray(enriched.provinces)) return;
+      const byAdcode = new Map(this.provinces.map((province) => [province.adcode, province]));
+      for (const entry of enriched.provinces) {
+        if (typeof entry.adcode !== 'string' || typeof entry.file !== 'string' || !entry.file) continue;
+        const province = byAdcode.get(entry.adcode);
+        if (!province || province.file === entry.file) continue;
+        province.fallbackFile = province.file;
+        province.file = entry.file;
+      }
+    } catch {
+      // 增强索引不存在（未生成或部署未包含）时保持正式数据路径。
+    }
   }
 
   byProvince(name: string): ProvinceInfo | undefined {
     return this.provinces.find((province) => province.province === name);
   }
 
-  async load(name: string): Promise<void> {
+  async load(name: string, onProgress?: ProvinceLoadProgressHandler): Promise<void> {
     const province = this.byProvince(name);
     if (!province) throw new Error(`没有 ${name} 的铁路数据`);
-    if (this.network.loadedProvinces.has(province.adcode)) return;
+    if (this.network.loadedProvinces.has(province.adcode)) {
+      onProgress?.({ phase: 'done', ratio: 1 });
+      return;
+    }
     if (!this.loading.has(province.adcode)) {
-      this.loading.set(province.adcode, this.network.loadProvince(province).finally(() => this.loading.delete(province.adcode)));
+      this.loading.set(province.adcode, this.network.loadProvince(province, onProgress).finally(() => this.loading.delete(province.adcode)));
     }
     await this.loading.get(province.adcode);
   }

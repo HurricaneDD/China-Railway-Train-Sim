@@ -1,19 +1,21 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { LonLat, StationDeparture } from '../types';
-import { BASEMAPS, type BasemapProvider } from '../map/basemap';
+import { stationDisplayName } from '../data/stationDeparture';
+import { BASEMAPS, DEFAULT_DIALOG_MAP_TILES, type BasemapProvider, type DialogMapTileId } from '../map/basemap';
 import { BasemapTiles, drawMapBackground, drawNorthArrow, drawScaleBar } from '../map/canvasLayer';
-import { closestScreenPath, fitLonLatPaths, panViewBy, pointAtPathFraction, screenOf, zoomViewAt, type MapView, type ScreenPath, type ScreenPoint } from '../map/junctionMap';
+import { closestScreenPath, fitLonLatPaths, panViewBy, pinchView, pointAtPathFraction, screenOf, zoomViewAt, type MapView, type ScreenPath, type ScreenPoint } from '../map/junctionMap';
 import { wgs84ToGcj02, gcj02ToWgs84 } from '../utils/gcj02';
+import { bd09ToWgs84, wgs84ToBd09 } from '../utils/bd09';
 import { projectMercator, unprojectMercator } from '../utils/mercator';
 
-const props = defineProps<{ departure: StationDeparture; selected?: string; direction: 1 | -1 | 0 }>();
+const props = defineProps<{ departure: StationDeparture; selected?: string; direction: 1 | -1 | 0; tiles?: DialogMapTileId }>();
 const emit = defineEmits<{ select: [segmentId: string] }>();
 
 const host = ref<HTMLDivElement>();
 const canvas = ref<HTMLCanvasElement>();
-type StationBasemap = 'amap-satellite' | 'amap-street';
-const basemap = ref<StationBasemap>('amap-satellite');
+/** Basemap comes from the shared `departureMapTiles` setting; no in-map toggle. */
+const basemap = ref<DialogMapTileId>(props.tiles ?? DEFAULT_DIALOG_MAP_TILES);
 const hoverId = ref<string>();
 const tileState = ref<'loading' | 'ready' | 'error'>('loading');
 const size = ref({ width: 0, height: 0 });
@@ -26,12 +28,33 @@ let renderFrame = 0;
 let disposed = false;
 let hitPaths: ScreenPath[] = [];
 let drag: { x: number; y: number; start: MapView; moved: boolean } | undefined;
+let pinch: { distance: number; midpoint: ScreenPoint; view: MapView } | undefined;
+let gestureMoved = false;
+const pointers = new Map<number, ScreenPoint>();
 const tiles = new BasemapTiles();
 
 const provider = computed(() => BASEMAPS[basemap.value]);
 const hoveredLine = computed(() => props.departure.lines.find(line => line.segmentId === hoverId.value));
 const basemapNotice = computed(() => tileState.value === 'loading' ? '底图加载中…' : tileState.value === 'error' ? '底图加载失败，线路仍可显示' : '');
-const coordinateNotice = computed(() => provider.value.coordinateSystem === 'gcj02' ? ' · GCJ-02 已配准' : '');
+const coordinateNotice = computed(() => {
+  switch (provider.value.coordinateSystem) {
+    case 'gcj02': return ' · GCJ-02 已配准';
+    case 'bd09': return ' · BD-09MC 已配准';
+    default: return '';
+  }
+});
+
+/** Display-coordinate converters for each basemap coordinate system (WGS84 stays as-is). */
+function converters(coordinateSystem: BasemapProvider['coordinateSystem']) {
+  switch (coordinateSystem) {
+    case 'gcj02':
+      return { toDisplay: wgs84ToGcj02, fromDisplay: gcj02ToWgs84 };
+    case 'bd09':
+      return { toDisplay: wgs84ToBd09, fromDisplay: bd09ToWgs84 };
+    default:
+      return { toDisplay: (point: LonLat) => point, fromDisplay: (point: LonLat) => point };
+  }
+}
 
 function requestRender(): void {
   if (disposed || renderFrame) return;
@@ -41,18 +64,18 @@ function requestRender(): void {
   });
 }
 
-/** Railway data stays WGS84; only this display copy is converted for AMap tiles. */
+/** Railway data stays WGS84; only this display copy is converted for the basemap tiles. */
 function displayPoint(point: LonLat): LonLat {
-  return provider.value.coordinateSystem === 'gcj02' ? wgs84ToGcj02(point) : point;
+  return converters(provider.value.coordinateSystem).toDisplay(point);
 }
 
 function displayCentreOf(viewValue: MapView): LonLat {
   const centre = unprojectMercator(viewValue.cx, viewValue.cy);
-  return provider.value.coordinateSystem === 'gcj02' ? gcj02ToWgs84(centre) : centre;
+  return converters(provider.value.coordinateSystem).fromDisplay(centre);
 }
 
 function centreForProvider(point: LonLat, target: BasemapProvider): LonLat {
-  return target.coordinateSystem === 'gcj02' ? wgs84ToGcj02(point) : point;
+  return converters(target.coordinateSystem).toDisplay(point);
 }
 
 function screenPath(id: string, points: LonLat[]): ScreenPath {
@@ -87,7 +110,7 @@ function resize(): void {
   if (!view) resetView(); else requestRender();
 }
 
-function setBasemap(next: StationBasemap): void {
+function setBasemap(next: DialogMapTileId): void {
   if (basemap.value === next || !view) return;
   const geographicCentre = displayCentreOf(view);
   basemap.value = next;
@@ -124,7 +147,7 @@ function drawBasemap(): void {
   }
   if (tileState.value !== 'ready') tileState.value = 'ready';
   const { width, height } = size.value;
-  ctx.fillStyle = basemap.value === 'amap-satellite' ? 'rgba(4, 10, 7, .30)' : 'rgba(5, 10, 7, .48)';
+  ctx.fillStyle = (basemap.value === 'amap-satellite' || basemap.value === 'amap-hybrid') ? 'rgba(4, 10, 7, .30)' : 'rgba(5, 10, 7, .48)';
   ctx.fillRect(0, 0, width, height);
 }
 
@@ -183,7 +206,7 @@ function drawStation(): void {
   ctx.fillStyle = '#d8ff62';
   ctx.fill();
 
-  const label = props.departure.station.name;
+  const label = stationDisplayName(props.departure.station.name);
   ctx.font = '600 10px "Noto Sans SC", system-ui, sans-serif';
   const width = ctx.measureText(label).width + 14;
   const x = Math.max(8, Math.min(size.value.width - width - 8, node.x + 13));
@@ -267,16 +290,56 @@ function findLineAt(point: ScreenPoint): string | undefined {
   return closestScreenPath(hitPaths, point.x, point.y, 14);
 }
 
+function touchPair(): [ScreenPoint, ScreenPoint] | undefined {
+  if (pointers.size < 2) return;
+  const points = [...pointers.values()];
+  return [points[0], points[1]];
+}
+
+function startPinch(): void {
+  const pair = touchPair();
+  if (!pair || !view) return;
+  drag = undefined;
+  gestureMoved = true;
+  pinch = {
+    distance: Math.max(1, Math.hypot(pair[1].x - pair[0].x, pair[1].y - pair[0].y)),
+    midpoint: { x: (pair[0].x + pair[1].x) / 2, y: (pair[0].y + pair[1].y) / 2 },
+    view: { ...view },
+  };
+}
+
+function updatePinch(): void {
+  const pair = touchPair();
+  if (!pair || !pinch) return;
+  const distance = Math.max(1, Math.hypot(pair[1].x - pair[0].x, pair[1].y - pair[0].y));
+  const midpoint = { x: (pair[0].x + pair[1].x) / 2, y: (pair[0].y + pair[1].y) / 2 };
+  const limits = [baseScale * 0.4, baseScale * 35] as const;
+  view = pinchView(pinch.view, size.value.width, size.value.height, pinch.midpoint, pinch.distance, midpoint, distance, limits[0], limits[1]);
+  requestRender();
+}
+
 function onPointerDown(event: PointerEvent): void {
   if (event.button !== 0 || !view) return;
+  const point = localPoint(event);
+  pointers.set(event.pointerId, point);
   canvas.value?.setPointerCapture(event.pointerId);
-  drag = { ...localPoint(event), start: { ...view }, moved: false };
+  if (pointers.size >= 2) {
+    startPinch();
+  } else {
+    gestureMoved = false;
+    drag = { ...point, start: { ...view }, moved: false };
+  }
   if (canvas.value) canvas.value.style.cursor = 'grabbing';
 }
 
 function onPointerMove(event: PointerEvent): void {
+  const point = localPoint(event);
+  if (pointers.has(event.pointerId)) pointers.set(event.pointerId, point);
+  if (pointers.size >= 2) {
+    updatePinch();
+    return;
+  }
   if (drag) {
-    const point = localPoint(event);
     const dx = point.x - drag.x;
     const dy = point.y - drag.y;
     if (Math.abs(dx) > 3 || Math.abs(dy) > 3) drag.moved = true;
@@ -284,7 +347,7 @@ function onPointerMove(event: PointerEvent): void {
     requestRender();
     return;
   }
-  const id = findLineAt(localPoint(event));
+  const id = findLineAt(point);
   if (id !== hoverId.value) {
     hoverId.value = id;
     requestRender();
@@ -293,20 +356,54 @@ function onPointerMove(event: PointerEvent): void {
 }
 
 function onPointerUp(event: PointerEvent): void {
-  if (!drag) return;
   const point = localPoint(event);
-  const wasMoved = drag.moved;
+  pointers.delete(event.pointerId);
+  if (canvas.value?.hasPointerCapture(event.pointerId)) canvas.value.releasePointerCapture(event.pointerId);
+  if (pointers.size >= 2) {
+    updatePinch();
+    return;
+  }
+  if (pointers.size === 1) {
+    pinch = undefined;
+    const remaining = [...pointers.values()][0];
+    // Continue one-finger panning after a pinch, but never turn it into a click.
+    drag = { ...remaining, start: view ? { ...view } : { cx: 0, cy: 0, scale: 1 }, moved: true };
+    return;
+  }
+  pinch = undefined;
+  const wasMoved = drag?.moved ?? true;
   drag = undefined;
-  canvas.value?.releasePointerCapture(event.pointerId);
   if (canvas.value) canvas.value.style.cursor = 'grab';
-  if (!wasMoved) {
+  if (!wasMoved && !gestureMoved) {
     const id = findLineAt(point);
     if (id) emit('select', id);
+  }
+  gestureMoved = false;
+  if (hoverId.value && !findLineAt(point)) {
+    hoverId.value = undefined;
+    requestRender();
+  }
+}
+
+function onPointerCancel(event: PointerEvent): void {
+  pointers.delete(event.pointerId);
+  if (canvas.value?.hasPointerCapture(event.pointerId)) canvas.value.releasePointerCapture(event.pointerId);
+  if (pointers.size === 0) {
+    drag = undefined;
+    pinch = undefined;
+    gestureMoved = false;
+    if (canvas.value) canvas.value.style.cursor = 'grab';
+    return;
+  }
+  if (pointers.size < 2) {
+    pinch = undefined;
+    const remaining = [...pointers.values()][0];
+    drag = { ...remaining, start: view ? { ...view } : { cx: 0, cy: 0, scale: 1 }, moved: true };
   }
 }
 
 function onPointerLeave(): void {
-  if (drag) return;
+  if (drag || pointers.size) return;
   if (hoverId.value) {
     hoverId.value = undefined;
     requestRender();
@@ -333,6 +430,9 @@ function onKeyDown(event: KeyboardEvent): void {
 watch(() => props.selected, requestRender);
 watch(() => props.direction, requestRender);
 watch(() => props.departure.station.telecode, () => { hoverId.value = undefined; view = undefined; resetView(); });
+watch(() => props.tiles, (next) => {
+  if (next && next !== basemap.value) setBasemap(next);
+});
 watch(basemap, () => { tileState.value = 'loading'; requestRender(); });
 
 onMounted(() => {
@@ -350,12 +450,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="host" class="station-map-host">
-    <canvas ref="canvas" class="station-map-canvas" role="img" tabindex="0" aria-label="车站周边线路图。点击线路选择始发线路；滚轮缩放，拖动平移，加号减号按钮可缩放。灰色线路为车站附近国铁线路，绿色为已选线路。" @wheel.prevent="onWheel" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerUp" @pointerleave="onPointerLeave" @keydown="onKeyDown" />
-    <div class="station-map-toolbar" aria-label="底图选择">
-      <span>高德底图</span>
-      <button :class="{ active: basemap === 'amap-satellite' }" :aria-pressed="basemap === 'amap-satellite'" @click="setBasemap('amap-satellite')">卫星</button>
-      <button :class="{ active: basemap === 'amap-street' }" :aria-pressed="basemap === 'amap-street'" @click="setBasemap('amap-street')">街道</button>
-    </div>
+    <canvas ref="canvas" class="station-map-canvas" role="img" tabindex="0" aria-label="车站周边线路图。点击线路选择始发线路；滚轮或双指缩放，拖动平移，加号减号按钮可缩放。灰色线路为车站附近国铁线路，绿色为已选线路。" @wheel.prevent="onWheel" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerCancel" @pointerleave="onPointerLeave" @keydown="onKeyDown" />
     <div class="station-map-zoom" aria-label="地图缩放">
       <button aria-label="放大" title="放大" @click="zoomButton(1.5)">＋</button>
       <button aria-label="缩小" title="缩小" @click="zoomButton(1 / 1.5)">−</button>
@@ -365,37 +460,27 @@ onBeforeUnmount(() => {
     <p v-if="hoveredLine" class="station-map-hover">
       {{ hoveredLine.name === '未命名铁路' ? '未命名线路' : hoveredLine.name }} · 距站 {{ Math.round(hoveredLine.distance) }} m
     </p>
-    <p class="station-map-hint">滚轮缩放 · 拖动平移 · 点击线路选择</p>
     <p class="station-map-attribution">{{ provider.attribution }}{{ coordinateNotice }}</p>
     <p v-if="!departure.lines.length" class="station-map-notice error">没有可选线路</p>
   </div>
 </template>
 
 <style scoped>
-.station-map-host { position: relative; flex: 1; min-height: 0; overflow: hidden; border: 1px solid rgba(255,255,255,.14); background: #0b120d; }
+.station-map-host { position: relative; flex: 1; min-height: 0; overflow: hidden; border: 1px solid var(--line); background: var(--dialog-map-bg); }
 .station-map-canvas { display: block; width: 100%; height: 100%; outline: none; cursor: grab; touch-action: none; }
 .station-map-canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
-.station-map-toolbar { position: absolute; top: 12px; right: 12px; display: flex; align-items: center; gap: 3px; padding: 4px; border: 1px solid rgba(255,255,255,.16); background: rgba(8, 14, 9, .84); backdrop-filter: blur(8px); }
-.station-map-toolbar span { padding: 0 5px; color: #8e9b89; font-size: 9px; letter-spacing: .5px; }
-.station-map-toolbar button { min-height: 25px; padding: 0 8px; border: 1px solid transparent; color: #b8c4b2; background: transparent; font-size: 9px; }
-.station-map-toolbar button:hover { color: #f1f7eb; border-color: rgba(255,255,255,.22); }
-.station-map-toolbar button.active { border-color: var(--accent); color: #111710; background: var(--accent); }
-.station-map-zoom { position: absolute; top: 54px; right: 12px; display: flex; flex-direction: column; border: 1px solid rgba(255,255,255,.16); background: rgba(8, 14, 9, .84); backdrop-filter: blur(8px); }
-.station-map-zoom button { width: 30px; height: 28px; border: 0; border-bottom: 1px solid rgba(255,255,255,.1); color: #dbe5d5; background: transparent; font-size: 14px; line-height: 1; }
+.station-map-zoom { position: absolute; top: 12px; right: 12px; display: flex; flex-direction: column; border: 1px solid var(--line); background: var(--banner-bg); backdrop-filter: blur(8px); }
+.station-map-zoom button { width: 30px; height: 28px; border: 0; border-bottom: 1px solid var(--line-soft); color: var(--text-dim); background: transparent; font-size: 14px; line-height: 1; }
 .station-map-zoom button:last-child { border-bottom: 0; font-size: 12px; }
-.station-map-zoom button:hover { color: #111710; background: var(--accent); }
-.station-map-notice { position: absolute; top: 12px; left: 50%; margin: 0; padding: 5px 9px; color: #d7e5cf; background: rgba(8, 14, 9, .84); border: 1px solid rgba(255,255,255,.13); font-size: 9px; transform: translateX(-50%); white-space: nowrap; pointer-events: none; }
-.station-map-notice.error { color: #ffd0c5; border-color: #714a41; }
-.station-map-hover { position: absolute; top: 58px; left: 12px; max-width: min(58%, 420px); margin: 0; padding: 6px 10px; overflow: hidden; color: #eff8e8; background: rgba(8, 14, 9, .9); border: 1px solid rgba(216, 255, 98, .35); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
-.station-map-hint { position: absolute; bottom: 11px; left: 50%; margin: 0; padding: 4px 8px; color: rgba(229, 238, 222, .65); background: rgba(8, 14, 9, .66); font-size: 8.5px; transform: translateX(-50%); white-space: nowrap; pointer-events: none; }
-.station-map-attribution { position: absolute; right: 9px; bottom: 7px; max-width: 56%; margin: 0; overflow: hidden; color: rgba(228, 238, 222, .62); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; text-align: right; pointer-events: none; }
+.station-map-zoom button:hover { color: var(--accent-ink); background: var(--accent-bright); }
+.station-map-notice { position: absolute; top: 12px; left: 50%; margin: 0; padding: 5px 9px; color: var(--text-dim); background: var(--banner-bg); border: 1px solid var(--line); font-size: 9px; transform: translateX(-50%); white-space: nowrap; pointer-events: none; }
+.station-map-notice.error { color: var(--danger); border-color: var(--danger-line); }
+.station-map-hover { position: absolute; top: 58px; left: 12px; max-width: min(58%, 420px); margin: 0; padding: 6px 10px; overflow: hidden; color: var(--text); background: var(--banner-bg); border: 1px solid var(--accent-line); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; pointer-events: none; }
+.station-map-attribution { position: absolute; right: 9px; bottom: 7px; max-width: 56%; margin: 0; overflow: hidden; color: var(--muted); font-size: 8px; text-overflow: ellipsis; white-space: nowrap; text-align: right; pointer-events: none; }
 @media (max-width: 620px) {
-  .station-map-toolbar { top: 8px; right: 8px; }
-  .station-map-toolbar span { display: none; }
-  .station-map-zoom { top: 48px; right: 8px; }
+  .station-map-zoom { top: 8px; right: 8px; }
   .station-map-notice { top: 8px; left: 8px; max-width: calc(100% - 132px); overflow: hidden; text-overflow: ellipsis; transform: none; }
   .station-map-hover { top: 88px; left: 8px; max-width: calc(100% - 60px); }
-  .station-map-hint { display: none; }
   .station-map-attribution { max-width: 52%; font-size: 7px; }
 }
 </style>

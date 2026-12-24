@@ -1,14 +1,16 @@
 import {
   Cartesian2, Cartesian3, Cartographic, Color, ColorGeometryInstanceAttribute, EllipsoidTerrainProvider, GeometryInstance,
-  GroundPolylineGeometry, GroundPolylinePrimitive, ImageryLayer, PerspectiveFrustum, PolylineColorAppearance, Rectangle,
+  GroundPolylineGeometry, GroundPolylinePrimitive, ImageryLayer, ImageryProvider, JulianDate, PerspectiveFrustum, PolylineColorAppearance, PolylineGeometry, Primitive, Rectangle,
   createWorldImageryAsync, createWorldTerrainAsync, HeadingPitchRange, Ion, Math as CesiumMath, Matrix4,
-  ScreenSpaceEventHandler, ScreenSpaceEventType, Viewer,
+  ScreenSpaceEventHandler, ScreenSpaceEventType, UrlTemplateImageryProvider, WebMercatorTilingScheme, Viewer,
 } from 'cesium';
 import { APP_CONFIG } from '../config';
 import type { GameSession } from '../core/session';
 import type { CameraMode, LonLat, RailSegment, Station } from '../types';
-import { BASEMAPS, DEFAULT_MAP_TILES, type MapTileId } from './basemap';
-import { cabCameraFov, cabCameraPose, defaultFixedCameraView, fixedCameraFov, fixedCameraPose, rotateFixedCamera, zoomFixedCamera } from './cameraPose';
+import { BASEMAPS, DEFAULT_MAP_TILES, type BasemapCoordinateSystem, type MapTileId } from './basemap';
+import { cabCameraFov, cabCameraPose, defaultFixedCameraView, fixedCameraFov, fixedCameraPose, rotateFixedCamera, zoomFixedCamera, zoomFixedCameraByScale } from './cameraPose';
+import type { FixedCameraSide } from './cameraPose';
+import { createBd09ImageryProvider } from './bd09ImageryProvider';
 import { createGcj02ImageryProvider } from './gcj02ImageryProvider';
 import { RailRenderer } from './RailRenderer';
 import { SceneryManager } from './SceneryManager';
@@ -16,7 +18,16 @@ import { StationLabelRenderer } from './StationLabelRenderer';
 import { TrainRenderer } from './TrainRenderer';
 import { CabRenderer } from './CabRenderer';
 import { offsetPoint } from '../utils/geo';
+import { provinceOverviewRectangle } from './provinceView';
 import { withTimeout } from '../utils/assets';
+
+// Cesium emits this shape for PINCH_MOVE although its d.ts declares TwoPointMotionEvent.
+type FixedPinchMoveEvent = {
+  distance: {
+    startPosition: Cartesian2;
+    endPosition: Cartesian2;
+  };
+};
 
 export class CesiumMap {
   viewer!: Viewer;
@@ -28,6 +39,8 @@ export class CesiumMap {
   private servicesLoading?: Promise<void>;
   private removeRenderError?: () => void;
   private mapTiles: MapTileId = DEFAULT_MAP_TILES;
+  /** Day/night shading of the globe; the map-selection screen keeps it off for readability. */
+  private dayNightLighting = true;
   private tileLayers: ImageryLayer[] = [];
   private tileGeneration = 0;
   private tileLoadFailed = false;
@@ -35,6 +48,11 @@ export class CesiumMap {
   private scenery!: SceneryManager;
   private sceneryCheckTime = 0;
   private provinceRailway?: GroundPolylinePrimitive;
+  private provinceRailFallback?: Primitive;
+  private provinceDepthTestDisabled = false;
+  private provinceCameraMoving = false;
+  private pendingImageryRequests = 0;
+  private imageryRequestSerial = 0;
   private trainRenderer!: TrainRenderer;
   private cabRenderer!: CabRenderer;
   private stationLabels!: StationLabelRenderer;
@@ -46,7 +64,9 @@ export class CesiumMap {
   private cameraMode: CameraMode = 'cab';
   private fixedView = defaultFixedCameraView();
   private fixedDragging = false;
+  private fixedPinching = false;
   private stopFixedDrag = (): void => { this.fixedDragging = false; };
+  private stopFixedInteraction = (): void => { this.fixedDragging = false; this.fixedPinching = false; };
   private defaultFov = Math.PI / 3;
   private cabHeading?: number;
   private removeBeforeUpdate?: () => void;
@@ -79,6 +99,17 @@ export class CesiumMap {
     this.viewer.scene.globe.baseColor = Color.fromCssColorString('#253a31');
     this.session?.elevation.setProvider(this.viewer.terrainProvider);
     this.viewer.scene.globe.depthTestAgainstTerrain = true;
+    // 世界时钟由 App/GameTime 驱动；禁止 Cesium Clock 自己推进时间。
+    this.viewer.clock.shouldAnimate = false;
+    // 昼夜光照按所选时间计算；昼夜更替开关只控制时间轴是否前进。
+    // 地图选择页会调用 setDayNightLighting(false)，避免夜间整个中国区域变黑、无法选点。
+    this.viewer.scene.globe.enableLighting = this.dayNightLighting;
+    this.viewer.scene.globe.dynamicAtmosphereLighting = this.dayNightLighting;
+    // Cesium 默认在相机距地约 10,000 km 以内把 globe lighting 渐隐为全亮
+    // （lightingFadeOutDistance = π/2 × 地球半径）。驾驶视角离地只有几十米，
+    // 默认值会让夜间地表仍按白天全亮渲染。把渐变窗口压到近零，近地视角才保留昼夜明暗。
+    this.viewer.scene.globe.lightingFadeOutDistance = 0;
+    this.viewer.scene.globe.lightingFadeInDistance = 1;
     this.viewer.scene.screenSpaceCameraController.minimumZoomDistance = APP_CONFIG.camera.minRange;
     this.viewer.scene.screenSpaceCameraController.maximumZoomDistance = 20_000_000;
     this.viewer.camera.setView({ destination: Cartesian3.fromDegrees(108, 34, 10_500_000) });
@@ -154,6 +185,11 @@ export class CesiumMap {
   }
 
   /** Switch the 3D raster source without rebuilding the Viewer or railway data. */
+  /** Cesium 不会自动感知容器 CSS 尺寸变化；分栏切换后需显式重算画布和相机视口。 */
+  resize(): void {
+    if (this.viewer && !this.viewer.isDestroyed()) this.viewer.resize();
+  }
+
   setMapTiles(tiles: MapTileId): void {
     const changed = tiles !== this.mapTiles;
     this.mapTiles = tiles;
@@ -178,35 +214,106 @@ export class CesiumMap {
       this.serviceStatus = '';
       this.onStatus?.('');
     }
-    this.addAmapTileLayers(tiles);
+    this.addRasterTileLayers(tiles);
   }
 
-  private addAmapTileLayers(tiles: Exclude<MapTileId, 'bing'>): void {
+  /** Add the base (and optional overlay) raster layers for a non-Bing tile id. */
+  private addRasterTileLayers(tiles: Exclude<MapTileId, 'bing'>): void {
     if (!this.viewer || this.viewer.isDestroyed()) return;
     const basemap = BASEMAPS[tiles];
     const addLayer = (urlTemplate: string | undefined, hasAlphaChannel: boolean, credit: string) => {
       if (!urlTemplate) return;
-      const provider = createGcj02ImageryProvider({
-        urlTemplate,
-        minimumLevel: basemap.minZoom,
-        maximumLevel: basemap.maxZoom,
-        subdomains: basemap.subdomains ?? ['1', '2', '3', '4'],
-        hasAlphaChannel,
-        credit,
-      });
+      const provider = this.trackImageryProvider(this.createRasterProvider(basemap, urlTemplate, hasAlphaChannel, credit));
       const layer = new ImageryLayer(provider);
-      this.viewer.imageryLayers.add(layer);
+      this.viewer!.imageryLayers.add(layer);
       this.tileLayers.push(layer);
     };
     addLayer(basemap.tileUrlTemplate, false, basemap.attribution);
-    if (tiles === 'amap-hybrid') addLayer(basemap.overlayTileUrlTemplate, true, '');
+    if (basemap.overlayTileUrlTemplate) addLayer(basemap.overlayTileUrlTemplate, true, '');
+  }
+
+  /** Build an imagery provider for a provider's coordinate system (WGS84 / GCJ-02 / BD-09MC). */
+  private createRasterProvider(
+    basemap: { coordinateSystem: BasemapCoordinateSystem; minZoom: number; maxZoom: number; subdomains?: string[] },
+    urlTemplate: string,
+    hasAlphaChannel: boolean,
+    credit: string,
+  ) {
+    const options = {
+      urlTemplate,
+      subdomains: basemap.subdomains ?? ['1', '2', '3', '4'],
+      minimumLevel: basemap.minZoom,
+      maximumLevel: basemap.maxZoom,
+      hasAlphaChannel,
+      credit,
+    };
+    if (basemap.coordinateSystem === 'gcj02') return createGcj02ImageryProvider(options);
+    if (basemap.coordinateSystem === 'bd09') return createBd09ImageryProvider(options);
+    return new UrlTemplateImageryProvider({
+      url: urlTemplate,
+      tilingScheme: new WebMercatorTilingScheme(),
+      minimumLevel: basemap.minZoom,
+      maximumLevel: basemap.maxZoom,
+      tileWidth: 256,
+      tileHeight: 256,
+      subdomains: basemap.subdomains ?? ['1', '2', '3', '4'],
+      hasAlphaChannel,
+      credit,
+      enablePickFeatures: false,
+    });
+  }
+
+  /** 统计所有影像瓦片请求，供选省加载页等待右侧地图真正就绪。 */
+  private trackImageryProvider<T extends ImageryProvider>(provider: T): T {
+    const original = provider.requestImage.bind(provider);
+    provider.requestImage = ((...args: Parameters<ImageryProvider['requestImage']>) => {
+      const result = original(...args);
+      if (!result) return result;
+      this.pendingImageryRequests++;
+      this.imageryRequestSerial++;
+      return result.finally(() => {
+        this.pendingImageryRequests = Math.max(0, this.pendingImageryRequests - 1);
+      });
+    }) as T['requestImage'];
+    return provider;
+  }
+
+  /**
+   * 等选省相机飞行结束，并等待影像瓦片请求全部落定一段时间。
+   * 超时返回 false，调用方仍可进入预览，避免慢网络永久卡在加载页。
+   */
+  async waitForProvinceMap(options?: { timeoutMs?: number; quietMs?: number }): Promise<boolean> {
+    if (!this.viewer || this.viewer.isDestroyed()) return false;
+    const timeoutMs = options?.timeoutMs ?? 12_000;
+    const quietMs = options?.quietMs ?? 600;
+    const start = performance.now();
+    const cameraDeadline = start + Math.min(timeoutMs, 4_000);
+    while (this.provinceCameraMoving && performance.now() < cameraDeadline) {
+      await new Promise<void>((resolve) => setTimeout(resolve, 50));
+    }
+    // 相机停下后给 Cesium 一点时间把最终视野的瓦片请求排入队列；
+    // 这里只等影像瓦片，不因地形服务慢/不可用而把选站界面卡到超时。
+    await new Promise<void>((resolve) => setTimeout(resolve, 800));
+    let quietSince: number | undefined;
+    while (performance.now() - start < timeoutMs) {
+      if (!this.viewer || this.viewer.isDestroyed()) return false;
+      const settled = this.pendingImageryRequests === 0;
+      if (settled) {
+        quietSince ??= performance.now();
+        if (performance.now() - quietSince >= quietMs) return true;
+      } else {
+        quietSince = undefined;
+      }
+      await new Promise<void>((resolve) => setTimeout(resolve, 80));
+    }
+    return false;
   }
 
   private async loadBingImagery(generation: number): Promise<void> {
     this.serviceStatus = '正在加载 Bing 卫星影像，可先选择车站';
     this.onStatus?.(this.serviceStatus);
     try {
-      const provider = await withTimeout(createWorldImageryAsync(), 12_000, 'Bing 卫星影像连接超时');
+      const provider = this.trackImageryProvider(await withTimeout(createWorldImageryAsync(), 12_000, 'Bing 卫星影像连接超时'));
       if (this.disposed || generation !== this.tileGeneration || !this.viewer || this.viewer.isDestroyed()) return;
       const layer = this.viewer.imageryLayers.addImageryProvider(provider);
       this.tileLayers.push(layer);
@@ -215,7 +322,7 @@ export class CesiumMap {
     } catch {
       if (this.disposed || generation !== this.tileGeneration || !this.viewer || this.viewer.isDestroyed()) return;
       this.tileLoadFailed = true;
-      this.addAmapTileLayers('amap-satellite');
+      this.addRasterTileLayers('amap-satellite');
       this.serviceStatus = 'Bing 卫星影像加载失败，已临时使用高德卫星；可重试地图或更换瓦片';
       this.onStatus?.(this.serviceStatus);
     }
@@ -236,42 +343,166 @@ export class CesiumMap {
     this.session = session;
   }
 
+  /**
+   * 把应用内世界时钟应用到 Cesium：太阳、月亮和地球光照都由 clock.currentTime 推导。
+   * 时间轴的前进/冻结由 App 的 GameTime 负责，这里只同步当前值。
+   */
+  setGameTime(timeMs: number): void {
+    if (!this.viewer || this.viewer.isDestroyed()) return;
+    if (!Number.isFinite(timeMs)) return;
+    const date = new Date(timeMs);
+    if (Number.isNaN(date.getTime())) return;
+    this.viewer.clock.currentTime = JulianDate.fromDate(date);
+    this.viewer.scene.requestRender();
+  }
+
+  /**
+   * 驾驶时按所选时间渲染昼夜；地图选择页关闭光照，保证夜间也能看清瓦片。
+   * 只影响显示层，不改变世界时钟或存档。
+   */
+  setDayNightLighting(enabled: boolean): void {
+    this.dayNightLighting = enabled;
+    if (!this.viewer || this.viewer.isDestroyed()) return;
+    this.viewer.scene.globe.enableLighting = enabled;
+    this.viewer.scene.globe.dynamicAtmosphereLighting = enabled;
+    this.viewer.scene.requestRender();
+  }
+
   async renderRailway(segments: RailSegment[]): Promise<void> {
     this.clearProvinceRailway();
     await this.railRenderer.render(segments, this.session?.currentPoint());
   }
 
   // Overview uses the original WGS84 vertices, with no straight-line joins between parts.
-  showProvinceRailway(segments: RailSegment[]): void {
+  showProvinceRailway(segments: RailSegment[], options?: { rightPaneFraction?: number }): void {
     this.clearProvinceRailway();
     this.scenery.clear();
     this.railRenderer.clear();
     if (!segments.length) return;
+    this.provinceCameraMoving = true;
     let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
+    const provinceColor = Color.fromCssColorString('#d8ff62');
+    const segmentPositions: Cartesian3[][] = [];
     const geometryInstances = segments.map((segment) => {
       const positions = segment.points.map((point) => {
         west = Math.min(west, point.lon); east = Math.max(east, point.lon);
         south = Math.min(south, point.lat); north = Math.max(north, point.lat);
         return Cartesian3.fromDegrees(point.lon, point.lat);
       });
+      segmentPositions.push(positions);
       return new GeometryInstance({
         geometry: new GroundPolylineGeometry({ positions, width: 2 }),
-        attributes: { color: ColorGeometryInstanceAttribute.fromColor(Color.fromCssColorString('#d8ff62')) },
+        attributes: { color: ColorGeometryInstanceAttribute.fromColor(provinceColor) },
       });
     });
+    // GroundPolylinePrimitive 要等 Cesium 异步构建贴地几何并完成地形分类；
+    // 大省（上万条区段）可能让浅绿色线路晚于车站十几秒甚至更久才出现。
+    // 先同步构建一层椭球面折线作为即时预览（关闭地形深度遮挡以免被山体埋住），
+    // 贴地几何 ready 后立即移除并恢复地形深度测试。
+    const fallbackInstances = segmentPositions
+      .filter((positions) => positions.length >= 2)
+      .map((positions) => new GeometryInstance({
+        geometry: new PolylineGeometry({ positions, width: 2 }),
+        attributes: { color: ColorGeometryInstanceAttribute.fromColor(provinceColor) },
+      }));
+    if (fallbackInstances.length > 0) {
+      // 一次性批量 Primitive：一条绘制命令，避免上万条折线各带 Material 在缩放时拖垮帧率。
+      const fallback = new Primitive({
+        geometryInstances: fallbackInstances,
+        appearance: new PolylineColorAppearance(),
+        asynchronous: false,
+      });
+      this.viewer.scene.primitives.add(fallback);
+      this.provinceRailFallback = fallback;
+      this.viewer.scene.globe.depthTestAgainstTerrain = false;
+      this.provinceDepthTestDisabled = true;
+    }
     this.provinceRailway = this.viewer.scene.groundPrimitives.add(new GroundPolylinePrimitive({
       geometryInstances,
       appearance: new PolylineColorAppearance(),
       allowPicking: false,
+      // 先保持 show=true 让 Cesium 完成几何/命令初始化；ready 后再按相机是否移动切换。
     }));
+    this.viewer.camera.moveStart.addEventListener(this.onProvinceCameraMoveStart);
+    this.viewer.camera.moveEnd.addEventListener(this.onProvinceCameraMoveEnd);
     this.cameraTarget = undefined;
     this.viewer.camera.lookAtTransform(Matrix4.IDENTITY);
-    this.viewer.camera.flyTo({ destination: Rectangle.fromDegrees(west - 0.1, south - 0.1, east + 0.1, north + 0.1), duration: 1.2 });
+    const canvas = this.viewer.scene.canvas;
+    const aspect = canvas.clientWidth > 0 && canvas.clientHeight > 0
+      ? canvas.clientWidth / canvas.clientHeight
+      : window.innerWidth / Math.max(1, window.innerHeight);
+    const overview = provinceOverviewRectangle({ west, south, east, north }, aspect, options?.rightPaneFraction ?? 1);
+    this.viewer.camera.flyTo({
+      destination: Rectangle.fromDegrees(overview.rectangle.west, overview.rectangle.south, overview.rectangle.east, overview.rectangle.north),
+      duration: 1.2,
+    });
   }
 
   private clearProvinceRailway(): void {
+    this.removeProvinceCameraListeners();
     if (this.provinceRailway && !this.viewer.isDestroyed()) this.viewer.scene.groundPrimitives.remove(this.provinceRailway);
     this.provinceRailway = undefined;
+    this.clearProvinceRailFallback();
+  }
+
+  /** 相机移动期间用批量折线，避免贴地几何在山地/LOD 变化时拖慢缩放。 */
+  private readonly onProvinceCameraMoveStart = (): void => {
+    if (!this.provinceRailFallback) return;
+    this.provinceCameraMoving = true;
+    this.stationLabels?.setCameraMoving(true);
+    this.provinceRailFallback.show = true;
+    // 贴地几何尚未 ready/编译分类 shader 时不能隐藏，否则 Cesium 可能不会创建可渲染实例。
+    if (this.provinceGroundRenderable()) this.provinceRailway!.show = false;
+    if (this.viewer && !this.viewer.isDestroyed()) {
+      this.viewer.scene.globe.depthTestAgainstTerrain = false;
+      this.provinceDepthTestDisabled = true;
+    }
+  };
+
+  private readonly onProvinceCameraMoveEnd = (): void => {
+    this.provinceCameraMoving = false;
+    this.stationLabels?.setCameraMoving(false);
+    this.syncProvinceRailVisibility();
+  };
+
+  /** 静止且贴地几何已就绪时切回贴地线路；否则保留批量折线。 */
+  private syncProvinceRailVisibility(): void {
+    if (!this.provinceRailFallback) return;
+    const groundReady = this.provinceGroundRenderable();
+    const useGround = groundReady && !this.provinceCameraMoving;
+    this.provinceRailFallback.show = !useGround;
+    if (this.provinceRailway) {
+      // 未 ready 时保持 show=true，让 Cesium 完成 geometry/command 初始化；ready 后再隐藏。
+      if (useGround) this.provinceRailway.show = true;
+      else if (groundReady) this.provinceRailway.show = false;
+    }
+    if (this.viewer && !this.viewer.isDestroyed()) {
+      this.viewer.scene.globe.depthTestAgainstTerrain = useGround;
+      this.provinceDepthTestDisabled = !useGround;
+    }
+  }
+
+  private provinceGroundRenderable(): boolean {
+    const primitive = this.provinceRailway as (GroundPolylinePrimitive & { _sp?: unknown }) | undefined;
+    return primitive?.ready === true && !!primitive._sp;
+  }
+
+  private removeProvinceCameraListeners(): void {
+    if (this.viewer && !this.viewer.isDestroyed()) {
+      this.viewer.camera.moveStart.removeEventListener(this.onProvinceCameraMoveStart);
+      this.viewer.camera.moveEnd.removeEventListener(this.onProvinceCameraMoveEnd);
+    }
+    this.provinceCameraMoving = false;
+    this.stationLabels?.setCameraMoving(false);
+  }
+
+  private clearProvinceRailFallback(): void {
+    if (this.viewer && !this.viewer.isDestroyed()) {
+      if (this.provinceRailFallback) this.viewer.scene.primitives.remove(this.provinceRailFallback);
+      if (this.provinceDepthTestDisabled) this.viewer.scene.globe.depthTestAgainstTerrain = true;
+    }
+    this.provinceRailFallback = undefined;
+    this.provinceDepthTestDisabled = false;
   }
 
   clearRailway(): void {
@@ -306,16 +537,26 @@ export class CesiumMap {
     this.cameraRangeDirty = true;
   }
 
+  private isFixedMode(mode: CameraMode = this.cameraMode): boolean {
+    return mode === 'fixed' || mode === 'fixed-front';
+  }
+
+  private fixedSide(): FixedCameraSide {
+    return this.cameraMode === 'fixed-front' ? 'front' : 'rear';
+  }
+
   setCameraMode(mode: CameraMode): void {
-    if (mode === 'fixed' && this.cameraMode !== mode) this.fixedView = defaultFixedCameraView();
-    this.stopFixedDrag();
+    if (this.isFixedMode(mode) && this.cameraMode !== mode) {
+      this.fixedView = defaultFixedCameraView(mode === 'fixed-front' ? 'front' : 'rear');
+    }
+    this.stopFixedInteraction();
     this.cameraMode = mode;
     this.cameraTarget = undefined;
     this.cabHeading = undefined;
     this.cameraRangeDirty = true;
     this.viewer.camera.lookAtTransform(Matrix4.IDENTITY);
     // 固定视角会为取景放宽视场，切回驾驶室/自由视角时恢复默认镜头。
-    if (mode !== 'fixed') this.applyFov(this.defaultFov);
+    if (!this.isFixedMode(mode)) this.applyFov(this.defaultFov);
     if (mode !== 'cab') {
       this.cabRenderer?.hide();
       if (this.viewer.camera.frustum instanceof PerspectiveFrustum) this.viewer.camera.frustum.near = 1;
@@ -336,27 +577,40 @@ export class CesiumMap {
       this.cabRenderer?.destroy();
       this.clearProvinceRailway();
     }
-    window.removeEventListener('blur', this.stopFixedDrag);
+    window.removeEventListener('blur', this.stopFixedInteraction);
     this.handler?.destroy();
     if (this.viewer && !this.viewer.isDestroyed()) this.viewer.destroy();
   }
 
   private setupPicking(): void {
     this.handler = new ScreenSpaceEventHandler(this.viewer.scene.canvas);
-    window.addEventListener('blur', this.stopFixedDrag);
+    window.addEventListener('blur', this.stopFixedInteraction);
     // Cesium maps a single touch to LEFT_DOWN / MOUSE_MOVE / LEFT_UP, including cancellation.
     this.handler.setInputAction((event: ScreenSpaceEventHandler.PositionedEvent) => {
       this.downPosition = Cartesian2.clone(event.position);
-      this.fixedDragging = this.cameraMode === 'fixed' && !!this.session?.running;
+      this.fixedDragging = !this.fixedPinching && this.isFixedMode() && !!this.session?.running;
     }, ScreenSpaceEventType.LEFT_DOWN);
     this.handler.setInputAction(this.stopFixedDrag, ScreenSpaceEventType.LEFT_UP);
     this.handler.setInputAction((event: ScreenSpaceEventHandler.MotionEvent) => {
-      if (!this.fixedDragging || this.cameraMode !== 'fixed' || !this.session?.running) return;
+      if (!this.fixedDragging || this.fixedPinching || !this.isFixedMode() || !this.session?.running) return;
       rotateFixedCamera(this.fixedView, event.endPosition.x - event.startPosition.x, event.endPosition.y - event.startPosition.y);
     }, ScreenSpaceEventType.MOUSE_MOVE);
     this.handler.setInputAction((delta: number) => {
-      if (this.cameraMode === 'fixed' && this.session?.running) zoomFixedCamera(this.fixedView, delta);
+      if (this.isFixedMode() && this.session?.running) zoomFixedCamera(this.fixedView, delta);
     }, ScreenSpaceEventType.WHEEL);
+    this.handler.setInputAction(() => {
+      // A second finger must stop the one-finger rotate gesture before pinch begins.
+      this.fixedDragging = false;
+      this.fixedPinching = this.isFixedMode() && !!this.session?.running;
+    }, ScreenSpaceEventType.PINCH_START);
+    this.handler.setInputAction((event: ScreenSpaceEventHandler.TwoPointMotionEvent) => {
+      if (!this.fixedPinching || !this.isFixedMode() || !this.session?.running) return;
+      const pinch = event as unknown as FixedPinchMoveEvent;
+      const start = pinch.distance?.startPosition.y ?? 0;
+      const end = pinch.distance?.endPosition.y ?? 0;
+      if (start > 0 && end > 0) zoomFixedCameraByScale(this.fixedView, end / start);
+    }, ScreenSpaceEventType.PINCH_MOVE);
+    this.handler.setInputAction(() => { this.fixedPinching = false; }, ScreenSpaceEventType.PINCH_END);
     this.handler.setInputAction((event: ScreenSpaceEventHandler.PositionedEvent) => {
       if (!this.downPosition || Cartesian2.distance(this.downPosition, event.position) > 5) return;
       const picked = this.viewer.scene.pick(event.position);
@@ -376,6 +630,10 @@ export class CesiumMap {
 
   private animate = (): void => {
     if (this.disposed || this.viewer.isDestroyed()) return;
+    if (this.provinceRailFallback && this.provinceGroundRenderable()
+      && (this.provinceCameraMoving ? this.provinceRailway!.show : (!this.provinceRailway!.show || this.provinceRailFallback.show))) {
+      this.syncProvinceRailVisibility();
+    }
     const now = performance.now();
     const dt = Math.min(0.1, (now - this.previousTime) / 1000);
     this.previousTime = now;
@@ -400,7 +658,7 @@ export class CesiumMap {
       if (points[0]) {
         const point = points[0];
         if (inCab) this.driveFromCab(point.lon, point.lat, point.height, point.heading, dt);
-        else if (this.cameraMode === 'fixed') this.followFixed(point.lon, point.lat, point.height, point.heading);
+        else if (this.isFixedMode()) this.followFixed(point.lon, point.lat, point.height, point.heading, this.fixedSide());
         else this.follow(point.lon, point.lat, point.height, point.heading, dt);
       }
     } else {
@@ -435,10 +693,10 @@ export class CesiumMap {
     });
   }
 
-  private followFixed(lon: number, lat: number, height: number, heading: number): void {
+  private followFixed(lon: number, lat: number, height: number, heading: number, side: FixedCameraSide): void {
     const canvas = this.viewer.scene.canvas;
     this.applyFov(fixedCameraFov(canvas.clientWidth, canvas.clientHeight));
-    const pose = fixedCameraPose({ lon, lat, height }, heading, this.fixedView);
+    const pose = fixedCameraPose({ lon, lat, height }, heading, this.fixedView, side);
     this.viewer.camera.lookAtTransform(Matrix4.IDENTITY);
     this.viewer.camera.setView({
       destination: Cartesian3.fromDegrees(pose.lon, pose.lat, pose.altitude),

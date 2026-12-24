@@ -46,6 +46,7 @@ export class StationLabelRenderer {
   private readonly visible = new Set<string>();
   private drivingCenter?: LonLat;
   private lastLabelUpdate = 0;
+  private cameraMoving = false;
 
   constructor(private readonly viewer: Viewer) {}
 
@@ -130,6 +131,11 @@ export class StationLabelRenderer {
   private addStation(station: Station, mode: Exclude<StationLabelMode, 'none'>): void {
     const config = APP_CONFIG.stationLabels;
     const text = stationLabelText(station.name);
+    // One shared fade band for the dot and the name. Using the same object
+    // prevents the two primitives from drifting apart in future edits.
+    const fadeBand = mode === 'driving'
+      ? new NearFarScalar(config.displayDistance * 0.8, 1, config.displayDistance, 0)
+      : undefined;
     // RELATIVE_TO_GROUND keeps the marker at markerHeight above the terrain
     // surface, so high-altitude stations no longer sink below the globe.
     const anchor = Cartographic.fromDegrees(station.longitude, station.latitude);
@@ -146,8 +152,11 @@ export class StationLabelRenderer {
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
         ...(mode === 'driving' ? {
           // Keep dots and labels in the same display band; the larger render
-          // radius only keeps entities ready for the train's approach.
+          // radius only keeps entities ready for the train's approach. The dot
+          // and the name share one fade band so neither pops in ahead of the
+          // other as the train approaches.
           distanceDisplayCondition: new DistanceDisplayCondition(0, config.displayDistance),
+          translucencyByDistance: fadeBand,
         } : {}),
       },
       label: {
@@ -167,8 +176,8 @@ export class StationLabelRenderer {
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
         ...(mode === 'driving' ? {
           distanceDisplayCondition: new DistanceDisplayCondition(0, config.displayDistance),
-          // Fade only text near the culling edge; the dot stays as a location cue.
-          translucencyByDistance: new NearFarScalar(config.displayDistance * 0.8, 1, config.displayDistance, 0),
+          // The dot uses the same fade band so text and dot appear together.
+          translucencyByDistance: fadeBand,
         } : {}),
       },
     });
@@ -181,8 +190,24 @@ export class StationLabelRenderer {
     this.visible.clear();
   }
 
+  /** 相机移动时只保留站点圆点，隐藏站名，避免缩放/拖动时反复布局和绘制标签。 */
+  setCameraMoving(moving: boolean): void {
+    if (this.mode !== 'overview') return;
+    this.cameraMoving = moving;
+    if (moving) {
+      this.hideAll();
+    } else {
+      this.lastLabelUpdate = 0;
+      this.refreshVisibleLabels();
+    }
+  }
+
   private refreshVisibleLabels(): void {
     if (this.mode === 'none' || this.entities.size === 0) {
+      this.hideAll();
+      return;
+    }
+    if (this.cameraMoving) {
       this.hideAll();
       return;
     }

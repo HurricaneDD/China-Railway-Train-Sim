@@ -1,13 +1,29 @@
 <script setup lang="ts">
-import type { GameSettings } from '../config';
-import { DEFAULT_MAP_TILES, isMapTileId, MAP_TILE_OPTIONS } from '../map/basemap';
+import { isRailwayDataSource, type GameSettings } from '../config';
+import { isThemeMode, THEME_MODES } from '../core/theme';
+import { DEFAULT_DIALOG_MAP_TILES, DEFAULT_MAP_TILES, DIALOG_MAP_TILE_OPTIONS, isDialogMapTileId, isMapTileId, MAP_TILE_OPTIONS } from '../map/basemap';
 
 const props = defineProps<{ settings: GameSettings }>();
 const emit = defineEmits<{ close: []; change: [settings: GameSettings] }>();
 
+function changeRailwayData(event: Event): void {
+  const value = (event.target as HTMLSelectElement).value;
+  if (isRailwayDataSource(value)) emit('change', { ...props.settings, railwayData: value });
+}
+
 function changeMapTiles(event: Event): void {
   const value = (event.target as HTMLSelectElement).value;
   if (isMapTileId(value)) emit('change', { ...props.settings, mapTiles: value });
+}
+
+function changeDepartureMapTiles(event: Event): void {
+  const value = (event.target as HTMLSelectElement).value;
+  if (isDialogMapTileId(value)) emit('change', { ...props.settings, departureMapTiles: value });
+}
+
+function changeTheme(event: Event): void {
+  const value = (event.target as HTMLSelectElement).value;
+  if (isThemeMode(value)) emit('change', { ...props.settings, theme: value });
 }
 </script>
 
@@ -15,21 +31,63 @@ function changeMapTiles(event: Event): void {
   <section class="panel settings-panel">
     <header class="panel-header"><div><p class="eyebrow">PREFERENCES</p><h2>游戏设置</h2></div><button class="icon-button" @click="$emit('close')">×</button></header>
     <div class="settings-body">
-      <div class="setting-row"><div><strong>驾驶音效</strong><small>鸣笛与操作反馈</small></div><label class="switch"><input type="checkbox" :checked="settings.sound" @change="$emit('change', { ...settings, sound: ($event.target as HTMLInputElement).checked })" /><span /></label></div>
-      <div class="setting-row"><div><strong>自动保存</strong><small>驾驶中每 30 秒保存，切到后台时补充保存</small></div><label class="switch"><input type="checkbox" :checked="settings.autosave" @change="$emit('change', { ...settings, autosave: ($event.target as HTMLInputElement).checked })" /><span /></label></div>
-      <label class="setting-row map-tile-setting">
+      <label class="setting-row appearance-setting">
         <div>
-          <strong>三维地图瓦片</strong>
-          <small>默认高德卫星；带路网会叠加道路与地名。高德瓦片为 GCJ-02，三维显示时按瓦片反算到 WGS84 后再与铁路、车站叠加。</small>
+          <strong>界面外观</strong>
+          <small>默认跟随系统外观自动切换深色/浅色；也可固定为浅色或深色，切换后立即生效。</small>
         </div>
-        <select :value="settings.mapTiles" aria-label="三维地图瓦片" @change="changeMapTiles">
-          <option v-for="option in MAP_TILE_OPTIONS" :key="option.id" :value="option.id" :title="option.detail">{{ option.name }}{{ option.id === DEFAULT_MAP_TILES ? '（默认）' : '' }}</option>
+        <select :value="settings.theme" aria-label="界面外观" @change="changeTheme">
+          <option v-for="mode in THEME_MODES" :key="mode.id" :value="mode.id" :title="mode.detail">{{ mode.name }}{{ mode.id === 'system' ? '（默认）' : '' }}</option>
         </select>
       </label>
+      <label class="setting-row data-source-setting">
+        <div>
+          <strong>铁路数据版本</strong>
+          <small>旧版为正式分省数据（默认）；新版使用 OSM 标签增强数据（限速、电气化），并优先加载 FlatGeobuf。两者线路走向、区段编号和存档兼容。切换后需返回主菜单或重新进入游戏生效。</small>
+        </div>
+        <select :value="settings.railwayData" aria-label="铁路数据版本" @change="changeRailwayData">
+          <option value="formal">旧版（默认）</option>
+          <option value="enriched">新版（OSM 增强）</option>
+        </select>
+      </label>
+      <div class="setting-row"><div><strong>驾驶音效</strong><small>鸣笛与操作反馈</small></div><label class="switch"><input type="checkbox" :checked="settings.sound" @change="$emit('change', { ...settings, sound: ($event.target as HTMLInputElement).checked })" /><span /></label></div>
+      <div class="setting-row"><div><strong>自动保存</strong><small>驾驶中每 30 秒保存，切到后台时补充保存</small></div><label class="switch"><input type="checkbox" :checked="settings.autosave" @change="$emit('change', { ...settings, autosave: ($event.target as HTMLInputElement).checked })" /><span /></label></div>
       <label class="range-setting"><span><strong>默认观察距离</strong><b>{{ settings.cameraRange }} m</b></span><input type="range" min="35" max="900" step="5" :value="settings.cameraRange" @input="$emit('change', { ...settings, cameraRange: Number(($event.target as HTMLInputElement).value) })" /></label>
       <label class="range-setting"><span><strong>轨道显示范围</strong><b>{{ (settings.renderRadius / 1000).toFixed(1) }} km</b></span><input type="range" min="2000" max="10000" step="500" :value="settings.renderRadius" @input="$emit('change', { ...settings, renderRadius: Number(($event.target as HTMLInputElement).value) })" /></label>
+      <details class="developer-options" open>
+        <summary>开发者选项</summary>
+        <label class="setting-row map-tile-setting">
+          <div>
+            <strong>三维地图瓦片</strong>
+            <small>默认高德卫星；带路网会叠加道路与地名。高德瓦片为 GCJ-02、百度瓦片为 BD-09MC（百度墨卡托），三维显示时都按瓦片反算到 WGS84 后再与铁路、车站叠加；ArcGIS 瓦片本身就是 WGS84。此设置用于主菜单和驾驶；车站选择界面的底图在下方单独选择。</small>
+          </div>
+          <select :value="settings.mapTiles" aria-label="三维地图瓦片" @change="changeMapTiles">
+            <option v-for="option in MAP_TILE_OPTIONS" :key="option.id" :value="option.id" :title="option.detail">{{ option.name }}{{ option.id === DEFAULT_MAP_TILES ? '（默认）' : '' }}</option>
+          </select>
+        </label>
+        <label class="setting-row map-tile-setting">
+          <div>
+            <strong>选站与道岔界面底图</strong>
+            <small>“选择始发线路与方向”与“过道岔选择方向”两个弹窗共用的二维底图，同时用于“选择出发位置”页面的三维地图：高德卫星（带路网）/矢量街道/卫星、百度街道（BD-09MC 配准）、ArcGIS 街道（WGS84），默认高德卫星带路网；弹窗内不再提供底图切换。此设置不改变主菜单和驾驶中的三维地图瓦片。</small>
+          </div>
+          <select :value="settings.departureMapTiles" aria-label="选站与道岔界面底图" @change="changeDepartureMapTiles">
+            <option v-for="option in DIALOG_MAP_TILE_OPTIONS" :key="option.id" :value="option.id" :title="option.detail">{{ option.name }}{{ option.id === DEFAULT_DIALOG_MAP_TILES ? '（默认）' : '' }}</option>
+          </select>
+        </label>
+      </details>
       <div class="keyboard-guide"><h3>键盘操作</h3><div><span><kbd>Shift</kbd> 增加牵引</span><span><kbd>Ctrl</kbd> 减小牵引</span><span><kbd>Space</kbd> 制动 / 缓解</span><span><kbd>H</kbd> 鸣笛</span><span><kbd>X</kbd> 撒砂</span><span>鼠标拖动 / 滚轮 视角</span></div></div>
-      <details class="data-credits"><summary>数据来源与许可</summary><p>车站资料来自 12306 车站地址接口；铁路几何来自 OpenStreetMap 贡献者，遵循 ODbL 1.0。原始数据整理自 CRTrainRoute（MIT License）。车站和线路均使用 WGS84 坐标。</p><p>三维地图瓦片可选高德卫星、高德卫星（带路网）、高德街道和 Bing 卫星；高德底图 © 高德地图。高德影像使用 GCJ-02，本应用只在显示层按瓦片反算到 WGS84，不写回车站、线路、拓扑或存档。</p><p>本应用不包含虚构全国限速。地形坡度来自 Cesium ion，仅用于第一版估算，不等同于真实铁路纵断面。</p><p>线路人工检查（只读开发工具）：<a href="./dev/railway-check/" target="_blank" rel="noopener">打开检查页 ↗</a></p></details>
+      <details class="data-credits"><summary>数据来源与许可</summary><p>车站资料来自 12306 车站地址接口；铁路几何来自 OpenStreetMap 贡献者，遵循 ODbL 1.0。原始数据整理自 CRTrainRoute（MIT License）。车站和线路均使用 WGS84 坐标。</p><p>可选的“新版铁路数据”由同一份 OSM 线路按 <code>osm_id</code> 回查 Overpass API 补全限速/电气化等标签，几何与旧版完全一致，同样遵循 ODbL 1.0；标签缺失时显示“未配置”，不做推断。</p><p>三维地图瓦片可选高德卫星、高德卫星（带路网）、高德街道、百度卫星、ArcGIS 卫星和 Bing 卫星；选站与道岔弹窗另有高德卫星（带路网）/高德/百度街道与 ArcGIS 街道。高德底图 © 高德地图，百度底图 © 百度地图，ArcGIS 底图 © Esri。高德影像使用 GCJ-02、百度影像使用 BD-09MC（百度墨卡托投影），本应用只在显示层按瓦片反算到 WGS84，不写回车站、线路、拓扑或存档。</p><p>本应用不包含虚构全国限速。地形坡度来自 Cesium ion，仅用于第一版估算，不等同于真实铁路纵断面。</p><p>线路人工检查（只读开发工具）：<a href="./dev/railway-check/" target="_blank" rel="noopener">打开检查页 ↗</a></p></details>
     </div>
   </section>
 </template>
+
+<style scoped>
+.appearance-setting select,
+.data-source-setting select { flex: 0 0 170px; width: 170px; }
+@media (max-width: 600px) {
+  .appearance-setting,
+  .data-source-setting { flex-direction: column; align-items: flex-start; gap: 10px; }
+  .appearance-setting select,
+  .data-source-setting select { flex: 0 0 auto; width: 100%; }
+}
+</style>

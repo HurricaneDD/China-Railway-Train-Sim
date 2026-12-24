@@ -5,12 +5,14 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "vue-tsc -b && vite build",
+    "build": "vue-tsc -b && vite build && npm run verify:dist",
+    "verify:dist": "node scripts/verify-dist.mjs",
     "preview": "vite preview",
     "test": "vitest run"
   },
   "dependencies": {
     "cesium": "1.127.0",
+    "flatgeobuf": "4.6.1",
     "vue": "3.5.13"
   },
   "overrides": {
@@ -19,6 +21,7 @@
     "@zip.js/zip.js": "2.7.57"
   },
   "devDependencies": {
+    "@types/geojson": "7946.0.16",
     "@types/node": "22.10.7",
     "@vitejs/plugin-vue": "5.2.1",
     "@vue/tsconfig": "0.7.0",

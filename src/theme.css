@@ -1,0 +1,319 @@
+/*
+ * 界面主题令牌（UI theme tokens）。
+ *
+ * 默认值是深色主题；`<html data-theme="light">` 时整组令牌切换为浅色。
+ * 规则样式（src/style.css 与各组件 scoped style）只引用这里的变量，
+ * 不要直接写死界面颜色，否则浅色模式会残留深色块。
+ *
+ * 注意：这里只负责“界面”配色。三维地图影像、铁路/列车/座舱材质、
+ * 二维底图瓦片上的线路配色属于数据可视化，不随界面主题改变。
+ */
+
+:root {
+  color-scheme: dark;
+  color: var(--text);
+  background: var(--bg);
+
+  /* ---------- 基础表面与文字 ---------- */
+  --bg: #101210;
+  --bg-elevated: #141714;
+  --map-void: #141714;
+  --panel: #171a17;
+  --panel-soft: rgba(23, 26, 23, .94);
+  --panel-solid: #171a17;
+  --surface-1: #1c201c;
+  --surface-2: #1a211b;
+  --surface-3: #111411;
+  --surface-4: #222a23;
+  --surface-5: #252a24;
+  --line: rgba(255, 255, 255, .12);
+  --line-soft: rgba(255, 255, 255, .08);
+  --line-strong: rgba(255, 255, 255, .2);
+  --text: #f5f6f2;
+  --text-soft: #e3e8de;
+  --text-dim: #c5cbc2;
+  --muted: #949b92;
+  --muted-strong: #b9c0b5;
+  --scrollbar: #4a5147;
+  --row-border: rgba(255, 255, 255, .07);
+  --row-hover: rgba(216, 255, 98, .05);
+
+  /* ---------- 强调色（荧光绿） ----------
+   * --accent        文字/边框/图标用的强调色（浅色主题会加深以保证对比度）
+   * --accent-bright 实心填充背景（按钮、选中块、状态条）
+   * --accent-ink    填充背景上的文字色
+   */
+  --accent: #d8ff62;
+  --accent-bright: #d8ff62;
+  --accent-bright-hover: #e3ff90;
+  --accent-ink: #101210;
+  --accent-soft: rgba(216, 255, 98, .08);
+  --accent-faint: rgba(216, 255, 98, .055);
+  --accent-line: rgba(216, 255, 98, .4);
+  --accent-glow: rgba(216, 255, 98, .35);
+
+  /* ---------- 语义色 ---------- */
+  --danger: #ff836e;
+  --danger-soft: rgba(255, 131, 110, .08);
+  --danger-line: rgba(255, 131, 110, .3);
+  --warning: #ffbf69;
+  --warning-soft: rgba(255, 191, 105, .07);
+  --ok: var(--accent);
+
+  /* ---------- 遮罩与阴影 ---------- */
+  --scrim: rgba(5, 7, 5, .72);
+  --scrim-strong: rgba(5, 7, 5, .88);
+  --workspace-scrim: rgba(8, 10, 8, .22);
+  --drawer-scrim: rgba(0, 0, 0, .42);
+  --shadow-panel: 0 30px 100px rgba(0, 0, 0, .35);
+  --shadow-dropdown: 0 20px 60px rgba(0, 0, 0, .62);
+  --shadow-dialog: 0 30px 120px rgba(0, 0, 0, .58), 0 0 90px rgba(216, 255, 98, .08);
+  --shadow-sidebar: 18px 0 60px rgba(0, 0, 0, .55);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, .03), 0 6px 18px rgba(0, 0, 0, .16);
+  --shadow-toast: 0 10px 40px rgba(0, 0, 0, .25);
+  --shadow-loading: 0 30px 100px rgba(0, 0, 0, .55), 0 0 70px rgba(216, 255, 98, .08);
+
+  /* ---------- 复合表面 ---------- */
+  --menubar-bg: linear-gradient(180deg, rgba(15, 18, 15, .97), rgba(11, 14, 11, .93));
+  --sidebar-bg: linear-gradient(180deg, rgba(13, 16, 13, .95), rgba(10, 13, 10, .88));
+  --statusbar-bg: linear-gradient(180deg, rgba(15, 18, 15, .93), rgba(10, 13, 10, .97));
+  --card-bg: linear-gradient(160deg, rgba(33, 39, 32, .94), rgba(20, 25, 20, .94));
+  --utility-bg: linear-gradient(160deg, rgba(33, 39, 32, .94), rgba(20, 25, 20, .94));
+  --dropdown-bg: #141a14f8;
+  --cab-menubar-bg: linear-gradient(180deg, rgba(14, 20, 22, .97), rgba(10, 15, 17, .94));
+  --cab-sidebar-bg: linear-gradient(180deg, rgba(13, 19, 21, .96), rgba(9, 14, 16, .9));
+  --cab-statusbar-bg: linear-gradient(180deg, rgba(14, 20, 22, .93), rgba(9, 14, 16, .97));
+  --hint-bg: rgba(13, 17, 13, .74);
+  --banner-bg: rgba(16, 18, 16, .92);
+  --chip-bg: rgba(255, 255, 255, .03);
+  --pause-bg: #101810f5;
+  --service-status-bg: #1b251eef;
+  --service-status-border: #74835e;
+  --service-status-text: #eff5e7;
+  --service-status-button-border: #81916d;
+  --loading-indicator-bg: #161a16;
+  --loading-card-bg: linear-gradient(135deg, #182018, #101510 72%);
+  --toast-bg: rgba(27, 34, 23, .96);
+  --toast-border: #4f5c3d;
+  --toast-text: #e7f2cf;
+  --toast-error-bg: rgba(48, 29, 25, .97);
+  --toast-error-border: #714a41;
+  --toast-error-text: #ffd0c5;
+  --data-error-bg: #492e20;
+  --data-error-border: #6b4434;
+
+  /* ---------- 表单控件 ---------- */
+  --input-disabled-bg: #171b17;
+  --input-disabled-text: #7f887b;
+  --switch-track: #363d34;
+  --switch-knob: #92998f;
+  --kbd-bg: #252a24;
+  --kbd-border: #4a5147;
+  --kbd-text: #c7cdc3;
+  --button-ghost-bg: rgba(15, 17, 15, .5);
+  --button-ghost-hover-bg: rgba(255, 255, 255, .05);
+  --button-ghost-hover-border: #747c71;
+
+  /* ---------- 制动控件（暖色） ---------- */
+  --brake-accent: #ffab91;
+  --brake-bg: #2a2421;
+  --brake-border: #5c4b45;
+  --brake-text: #efc1b3;
+  --brake-fill: #ff967b;
+  --brake-engaged: #49312a;
+
+  /* ---------- 对话框（道岔 / 车站始发） ---------- */
+  --dialog-bg: #131913;
+  --dialog-header-bg: linear-gradient(135deg, #1a231a, #121812 72%);
+  --dialog-map-bg: #0f1510;
+  --dialog-choice-bg: #151c16;
+  --dialog-option-bg: #1a211b;
+  --dialog-option-text: #eef4e8;
+  --dialog-option-meta: #8c9988;
+  --dialog-current-text: #b6c0b1;
+  --dialog-current-strong: #f0f5ea;
+  --dialog-station-text: #b3bdb0;
+  --dialog-station-strong: #e4ecdd;
+  --dialog-section-head: #e8efe2;
+  --dialog-section-sub: #8e9a89;
+  --dialog-legend-text: #9da99a;
+  --dialog-note: #7d8979;
+  --dialog-confirm-hover: #e4ff90;
+
+  /* ---------- 地图图例（DOM） ---------- */
+  --legend-line: #aebda9;
+  --legend-node: #f4f8ee;
+  --legend-arrow: #eef3e6;
+  --legend-candidate: #7fdde7;
+
+  /* ---------- 省级行政区划示意图 ---------- */
+  --schematic-bg: radial-gradient(circle at 50% 42%, rgba(38, 54, 38, .55), rgba(9, 14, 10, .9) 72%);
+  --schematic-land: #232d24;
+  --schematic-border: #66735f;
+  --schematic-disabled-land: #171c18;
+  --schematic-disabled-border: #3a4338;
+  --schematic-hover-land: #34472d;
+  --schematic-selected-land: rgba(216, 255, 98, .16);
+  --schematic-label: #e2eade;
+  --schematic-label-halo: #0c120d;
+  --schematic-label-disabled: #5f695c;
+
+  /* ---------- 整页背景（主菜单 / 新游戏遮罩） ---------- */
+  --home-void: #0b0e0b;
+  --home-image-filter: saturate(.82) brightness(.9);
+  --home-shade: linear-gradient(180deg, rgba(8, 10, 8, .6) 0%, rgba(8, 10, 8, 0) 14%, rgba(8, 10, 8, 0) 82%, rgba(8, 10, 8, .75) 100%), linear-gradient(90deg, rgba(8, 10, 8, .995) 0%, rgba(8, 10, 8, .98) 24%, rgba(8, 10, 8, .92) 38%, rgba(8, 10, 8, .76) 54%, rgba(8, 10, 8, .43) 74%, rgba(8, 10, 8, .22) 100%);
+  --home-shade-mobile: linear-gradient(180deg, rgba(8, 10, 8, .68) 0%, rgba(8, 10, 8, .32) 18%, rgba(8, 10, 8, .56) 62%, rgba(8, 10, 8, .88) 100%), linear-gradient(90deg, rgba(8, 10, 8, .985) 0%, rgba(8, 10, 8, .9) 55%, rgba(8, 10, 8, .72) 100%);
+  --map-shade: linear-gradient(90deg, rgba(12, 14, 12, .98) 0%, rgba(12, 14, 12, .91) 37%, rgba(12, 14, 12, .3) 70%, rgba(12, 14, 12, .45) 100%);
+  --start-muted: #b9c0b5;
+  --start-text-button: #c5cbc2;
+  --start-text-shadow: 0 1px 8px rgba(0, 0, 0, .75);
+  --status-dot: #6c726a;
+}
+
+:root[data-theme='light'] {
+  color-scheme: light;
+  color: var(--text);
+  background: var(--bg);
+
+  /* 浅色主题采用中性纯白/灰阶，避免绿色底影响正文阅读；绿色只保留在强调元素上。 */
+  --bg: #ffffff;
+  --bg-elevated: #ffffff;
+  --map-void: #e6e6e6;
+  --panel: #ffffff;
+  --panel-soft: rgba(255, 255, 255, .97);
+  --panel-solid: #ffffff;
+  --surface-1: #f5f5f5;
+  --surface-2: #f7f7f7;
+  --surface-3: #ffffff;
+  --surface-4: #e9e9e9;
+  --surface-5: #f0f0f0;
+  --line: rgba(0, 0, 0, .16);
+  --line-soft: rgba(0, 0, 0, .09);
+  --line-strong: rgba(0, 0, 0, .3);
+  --text: #0b0b0b;
+  --text-soft: #181818;
+  --text-dim: #272727;
+  --muted: #4a4a4a;
+  --muted-strong: #303030;
+  --scrollbar: #b3b3b3;
+  --row-border: rgba(0, 0, 0, .1);
+  --row-hover: rgba(53, 83, 10, .08);
+
+  --accent: #35530a;
+  --accent-bright: #d8f56e;
+  --accent-bright-hover: #e3fa8a;
+  --accent-ink: #0d1500;
+  --accent-soft: rgba(53, 83, 10, .1);
+  --accent-faint: rgba(53, 83, 10, .05);
+  --accent-line: rgba(53, 83, 10, .4);
+  --accent-glow: rgba(53, 83, 10, .16);
+
+  --danger: #9f170f;
+  --danger-soft: rgba(159, 23, 15, .08);
+  --danger-line: rgba(159, 23, 15, .3);
+  --warning: #6b4300;
+  --warning-soft: rgba(107, 67, 0, .1);
+
+  --scrim: rgba(244, 244, 244, .8);
+  --scrim-strong: rgba(250, 250, 250, .94);
+  --workspace-scrim: rgba(255, 255, 255, .3);
+  --drawer-scrim: rgba(0, 0, 0, .3);
+  --shadow-panel: 0 30px 100px rgba(0, 0, 0, .12);
+  --shadow-dropdown: 0 20px 60px rgba(0, 0, 0, .14);
+  --shadow-dialog: 0 30px 120px rgba(0, 0, 0, .16), 0 0 90px rgba(53, 83, 10, .05);
+  --shadow-sidebar: 18px 0 60px rgba(0, 0, 0, .14);
+  --shadow-card: inset 0 1px 0 rgba(255, 255, 255, .9), 0 6px 18px rgba(0, 0, 0, .05);
+  --shadow-toast: 0 10px 40px rgba(0, 0, 0, .1);
+  --shadow-loading: 0 30px 100px rgba(0, 0, 0, .16), 0 0 70px rgba(53, 83, 10, .05);
+
+  --menubar-bg: linear-gradient(180deg, rgba(255, 255, 255, .98), rgba(248, 248, 248, .95));
+  --sidebar-bg: linear-gradient(180deg, rgba(255, 255, 255, .97), rgba(247, 247, 247, .94));
+  --statusbar-bg: linear-gradient(180deg, rgba(255, 255, 255, .96), rgba(246, 246, 246, .98));
+  --card-bg: linear-gradient(160deg, #ffffff, #f7f7f7);
+  --utility-bg: linear-gradient(160deg, #ffffff, #f7f7f7);
+  --dropdown-bg: rgba(255, 255, 255, .99);
+  --cab-menubar-bg: linear-gradient(180deg, rgba(255, 255, 255, .98), rgba(247, 249, 250, .95));
+  --cab-sidebar-bg: linear-gradient(180deg, rgba(255, 255, 255, .97), rgba(245, 248, 249, .94));
+  --cab-statusbar-bg: linear-gradient(180deg, rgba(255, 255, 255, .96), rgba(245, 248, 249, .98));
+  --hint-bg: rgba(255, 255, 255, .92);
+  --banner-bg: rgba(255, 255, 255, .98);
+  --chip-bg: rgba(0, 0, 0, .04);
+  --pause-bg: rgba(255, 255, 255, .98);
+  --service-status-bg: rgba(255, 255, 255, .99);
+  --service-status-border: #9e9e9e;
+  --service-status-text: #1b1b1b;
+  --service-status-button-border: #8a8a8a;
+  --loading-indicator-bg: #ffffff;
+  --loading-card-bg: linear-gradient(135deg, #ffffff, #f2f2f2 72%);
+  --toast-bg: rgba(255, 255, 255, .99);
+  --toast-border: #a8a8a8;
+  --toast-text: #1a1a1a;
+  --toast-error-bg: rgba(255, 244, 242, .99);
+  --toast-error-border: #cc8a7d;
+  --toast-error-text: #8c1b12;
+  --data-error-bg: #ffe9e5;
+  --data-error-border: #d9a698;
+
+  --input-disabled-bg: #f1f1f1;
+  --input-disabled-text: #858585;
+  --switch-track: #d2d2d2;
+  --switch-knob: #737373;
+  --kbd-bg: #f4f4f4;
+  --kbd-border: #bdbdbd;
+  --kbd-text: #303030;
+  --button-ghost-bg: rgba(255, 255, 255, .75);
+  --button-ghost-hover-bg: rgba(0, 0, 0, .05);
+  --button-ghost-hover-border: #999999;
+
+  --brake-accent: #8f2c12;
+  --brake-bg: #fff1ec;
+  --brake-border: #d8b0a4;
+  --brake-text: #7a2c16;
+  --brake-fill: #cc5a34;
+  --brake-engaged: #f6d8cd;
+
+  --dialog-bg: #ffffff;
+  --dialog-header-bg: linear-gradient(135deg, #ffffff, #f2f2f2 72%);
+  --dialog-map-bg: #f2f2f2;
+  --dialog-choice-bg: #fafafa;
+  --dialog-option-bg: #ffffff;
+  --dialog-option-text: #1a1a1a;
+  --dialog-option-meta: #555555;
+  --dialog-current-text: #444444;
+  --dialog-current-strong: #111111;
+  --dialog-station-text: #444444;
+  --dialog-station-strong: #111111;
+  --dialog-section-head: #1b1b1b;
+  --dialog-section-sub: #555555;
+  --dialog-legend-text: #4f4f4f;
+  --dialog-note: #555555;
+  --dialog-confirm-hover: #e3fa8a;
+
+  --legend-line: #7c7c7c;
+  --legend-node: #222222;
+  --legend-arrow: #35530a;
+  --legend-candidate: #0b6b75;
+
+  --schematic-bg: radial-gradient(circle at 50% 42%, #ffffff, #f1f1f1 72%);
+  --schematic-land: #f2f2f2;
+  --schematic-border: #9a9a9a;
+  --schematic-disabled-land: #e6e6e6;
+  --schematic-disabled-border: #c4c4c4;
+  --schematic-hover-land: #e8e8e8;
+  --schematic-selected-land: rgba(53, 83, 10, .14);
+  --schematic-label: #111111;
+  --schematic-label-halo: #ffffff;
+  --schematic-label-disabled: #949494;
+
+  --home-void: #f5f5f5;
+  --home-image-filter: saturate(.7) brightness(1.04);
+  --home-shade: linear-gradient(180deg, rgba(250, 250, 250, .62) 0%, rgba(250, 250, 250, 0) 14%, rgba(250, 250, 250, 0) 82%, rgba(250, 250, 250, .8) 100%), linear-gradient(90deg, rgba(252, 252, 252, .97) 0%, rgba(252, 252, 252, .93) 24%, rgba(252, 252, 252, .82) 38%, rgba(252, 252, 252, .55) 54%, rgba(252, 252, 252, .16) 74%, rgba(252, 252, 252, .05) 100%);
+  --home-shade-mobile: linear-gradient(180deg, rgba(250, 250, 250, .7) 0%, rgba(250, 250, 250, .35) 18%, rgba(250, 250, 250, .62) 62%, rgba(250, 250, 250, .92) 100%), linear-gradient(90deg, rgba(252, 252, 252, .97) 0%, rgba(252, 252, 252, .9) 55%, rgba(252, 252, 252, .72) 100%);
+  /* 新游戏（选择出发位置）界面不再覆盖地图：浅色主题的白色渐变会在面板左/右侧形成
+     近乎不透明的白色光晕，卫星影像被洗白，玩家看不清地图。深色主题仍保留压暗遮罩。 */
+  --map-shade: none;
+  --start-muted: #4a4a4a;
+  --start-text-button: #333333;
+  --start-text-shadow: 0 1px 8px rgba(255, 255, 255, .85);
+  --status-dot: #9a9a9a;
+}

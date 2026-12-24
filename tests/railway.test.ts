@@ -4,7 +4,7 @@ import { RailNetwork } from '../src/data/railway';
 import { fetchJson } from '../src/utils/assets';
 import type { ProvinceInfo } from '../src/types';
 
-vi.mock('../src/utils/assets', () => ({ fetchJson: vi.fn() }));
+vi.mock('../src/utils/assets', () => ({ fetchJson: vi.fn(), fetchBinary: vi.fn() }));
 const province = { adcode: '320000', province: '江苏省', file: 'geojson/320000-江苏省.geojson' } as ProvinceInfo;
 const feature = (id: string, points: number[][], tags = {}) => ({
   properties: { osm_id: id, code: 6101, layer: 0, bridge: 'F', tunnel: 'F', ...tags },

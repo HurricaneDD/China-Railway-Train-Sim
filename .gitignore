@@ -9,3 +9,9 @@ output/
 # Runtime uses provincial files; keep the oversized merged source local.
 /data/cnrailway.geojson
 .tools/
+
+# 新版增强数据的抓取缓存、日志和索引分片不入库；成品 geojson/fgb/索引才入库。
+/data/enriched/cache/
+/data/enriched/fetch*.log
+/data/enriched/provinces_index.part*.json
+/data/scripts/__pycache__/

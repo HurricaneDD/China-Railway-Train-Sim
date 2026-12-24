@@ -37,6 +37,8 @@ export interface ProvinceInfo {
   feature_count: number;
   point_count: number;
   size_bytes: number;
+  /** 新版数据（data/enriched/）加载失败时回退的正式文件路径，仅索引合并阶段写入。 */
+  fallbackFile?: string;
 }
 
 export interface RailProperties {
@@ -48,6 +50,17 @@ export interface RailProperties {
   layer: number;
   bridge: boolean;
   tunnel: boolean;
+  /** 以下为可选新版数据（data/enriched/）带来的原始 OSM 标签，旧版数据不含这些键。 */
+  maxspeed?: string;
+  electrified?: string;
+  /** OSM 把接触网电压/频率拆成独立键（如 voltage=25000, frequency=50），与 electrified 配合显示。 */
+  voltage?: string;
+  frequency?: string;
+  gauge?: string;
+  usage?: string;
+  service?: string;
+  tracks?: string;
+  'railway:ref'?: string;
 }
 
 export interface RailSegment {
@@ -149,8 +162,8 @@ export interface JunctionRequest {
 
 export type Reverser = -1 | 0 | 1;
 
-/** cab：驾驶室；free：可旋转缩放的第三人称自由视角；fixed：跟随列车后上方的第三人称固定视角。 */
-export type CameraMode = 'cab' | 'free' | 'fixed';
+/** cab：驾驶室；free：第三人称自由；fixed：第三人称后方；fixed-front：第三人称前方。 */
+export type CameraMode = 'cab' | 'free' | 'fixed' | 'fixed-front';
 
 export interface TrainState {
   velocity: number;
