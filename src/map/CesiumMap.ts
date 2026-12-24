@@ -50,6 +50,7 @@ export class CesiumMap {
   private sceneryCheckTime = 0;
   private provinceRailway?: GroundPolylinePrimitive;
   private provinceRailFallback?: Primitive;
+  private provinceColoredLines = false;
   private provinceDepthTestDisabled = false;
   private provinceCameraMoving = false;
   private pendingImageryRequests = 0;
@@ -380,6 +381,7 @@ export class CesiumMap {
     this.scenery.clear();
     this.railRenderer.clear();
     if (!segments.length) return;
+    this.provinceColoredLines = segments.some((segment) => Boolean(segment.properties?.cnrailClass));
     this.provinceCameraMoving = true;
     let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
     const provinceColor = Color.fromCssColorString('#d8ff62');
@@ -452,6 +454,7 @@ export class CesiumMap {
     this.removeProvinceCameraListeners();
     if (this.provinceRailway && !this.viewer.isDestroyed()) this.viewer.scene.groundPrimitives.remove(this.provinceRailway);
     this.provinceRailway = undefined;
+    this.provinceColoredLines = false;
     this.clearProvinceRailFallback();
   }
 
@@ -479,7 +482,9 @@ export class CesiumMap {
   private syncProvinceRailVisibility(): void {
     if (!this.provinceRailFallback) return;
     const groundReady = this.provinceGroundRenderable();
-    const useGround = groundReady && !this.provinceCameraMoving;
+    // cnrail 的分类异色线在部分无地形/批量异色渲染路径下贴地几何不可见；
+    // 固定保留椭球面批量折线，保证分类颜色在省域预览可见（贴地几何仍创建）。
+    const useGround = groundReady && !this.provinceCameraMoving && !this.provinceColoredLines;
     this.provinceRailFallback.show = !useGround;
     if (this.provinceRailway) {
       // 未 ready 时保持 show=true，让 Cesium 完成 geometry/command 初始化；ready 后再隐藏。
@@ -640,9 +645,18 @@ export class CesiumMap {
 
   private animate = (): void => {
     if (this.disposed || this.viewer.isDestroyed()) return;
-    if (this.provinceRailFallback && this.provinceGroundRenderable()
-      && (this.provinceCameraMoving ? this.provinceRailway!.show : (!this.provinceRailway!.show || this.provinceRailFallback.show))) {
-      this.syncProvinceRailVisibility();
+    if (this.provinceRailFallback && this.provinceGroundRenderable()) {
+      if (this.provinceColoredLines) {
+        // 贴地几何就绪后隐藏贴地线，只保留椭球面异色批量折线。
+        if (this.provinceRailway?.show) {
+          this.provinceRailway.show = false;
+          this.viewer.scene.globe.depthTestAgainstTerrain = false;
+          this.provinceDepthTestDisabled = true;
+        }
+        if (!this.provinceRailFallback.show) this.provinceRailFallback.show = true;
+      } else if (this.provinceCameraMoving ? this.provinceRailway!.show : (!this.provinceRailway!.show || this.provinceRailFallback.show)) {
+        this.syncProvinceRailVisibility();
+      }
     }
     const now = performance.now();
     const dt = Math.min(0.1, (now - this.previousTime) / 1000);
