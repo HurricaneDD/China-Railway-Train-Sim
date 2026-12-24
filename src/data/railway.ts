@@ -1,4 +1,5 @@
 import { APP_CONFIG, type RailwayDataSource } from '../config';
+import { isCnrailLineClass } from './cnrailLines';
 import { deserializeFgb } from './flatgeobufLoader';
 import type { LonLat, ProvinceInfo, RailNode, RailProperties, RailSegment, SnapResult } from '../types';
 import { bearing, distance, nearestOnSegment, pointAt } from '../utils/geo';
@@ -452,6 +453,8 @@ export class RailNetwork {
     const code = typeof raw.code === 'number' ? raw.code : undefined;
     const fclass = typeof raw.fclass === 'string' ? raw.fclass : undefined;
     if (code !== 6101 && !(code === undefined && fclass === 'rail')) return null;
+    const cnrailClass = isCnrailLineClass(raw.cnrail_class) ? raw.cnrail_class : undefined;
+    const cnrailTracks = raw.cnrail_tracks === 1 || raw.cnrail_tracks === 2 ? raw.cnrail_tracks : undefined;
     return {
       province: typeof raw.province === 'string' ? raw.province : fallbackProvince,
       osmId: String(raw.osm_id ?? 'unknown'),
@@ -470,6 +473,16 @@ export class RailNetwork {
       service: optionalTag(raw, 'service'),
       tracks: optionalTag(raw, 'tracks'),
       'railway:ref': optionalTag(raw, 'railway:ref'),
+      cnrailClass,
+      cnrailTracks,
+      cnrailId: optionalTag(raw, 'cnrail_id'),
+      cnrailName: optionalTag(raw, 'cnrail_name'),
+      cnrailRailType: optionalTag(raw, 'cnrail_railtype'),
+      cnrailDesignSpeed: optionalTag(raw, 'cnrail_design_speed'),
+      cnrailElectrification: optionalTag(raw, 'cnrail_electrification'),
+      cnrailSource: optionalTag(raw, 'cnrail_source'),
+      cnrailTileType: optionalTag(raw, 'cnrail_tile_type'),
+      cnrailColor: optionalTag(raw, 'cnrail_color'),
     };
   }
 
@@ -547,20 +560,22 @@ export class RailwayRepository {
     const data = await this.loadJson<ProvinceIndex>('provinces_index.json');
     if (data.type !== 'province_index' || !Array.isArray(data.provinces)) throw new Error('分省线路索引格式不正确');
     this.provinces = data.provinces;
-    if (this.source === 'enriched') await this.mergeEnrichedIndex();
+    if (this.source === 'enriched') await this.mergeSourceIndex('enriched/provinces_index.json');
+    else if (this.source === 'cnrail') await this.mergeSourceIndex('cnrail/provinces_index.json');
     this.indexLoaded = true;
   }
 
   /**
-   * 新版索引：尝试用 enriched/provinces_index.json 把分省来源指向 data/enriched/，
-   * 原正式路径留作 fallbackFile。索引缺失或格式异常时静默保持旧版，不算错误。
+   * 可选数据版本索引：用 `enriched/provinces_index.json` 或
+   * `cnrail/provinces_index.json` 把分省来源指向对应目录，原正式路径留作
+   * fallbackFile。索引缺失或格式异常时静默保持旧版，不算错误。
    */
-  private async mergeEnrichedIndex(): Promise<void> {
+  private async mergeSourceIndex(indexPath: string): Promise<void> {
     try {
-      const enriched = await this.loadJson<{ provinces?: Array<{ adcode?: unknown; file?: unknown }> }>('enriched/provinces_index.json');
-      if (!Array.isArray(enriched.provinces)) return;
+      const overlay = await this.loadJson<{ provinces?: Array<{ adcode?: unknown; file?: unknown }> }>(indexPath);
+      if (!Array.isArray(overlay.provinces)) return;
       const byAdcode = new Map(this.provinces.map((province) => [province.adcode, province]));
-      for (const entry of enriched.provinces) {
+      for (const entry of overlay.provinces) {
         if (typeof entry.adcode !== 'string' || typeof entry.file !== 'string' || !entry.file) continue;
         const province = byAdcode.get(entry.adcode);
         if (!province || province.file === entry.file) continue;
@@ -568,7 +583,7 @@ export class RailwayRepository {
         province.file = entry.file;
       }
     } catch {
-      // 增强索引不存在（未生成或部署未包含）时保持正式数据路径。
+      // 可选索引不存在（未生成或部署未包含）时保持正式数据路径。
     }
   }
 

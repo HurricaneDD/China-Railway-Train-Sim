@@ -90,6 +90,20 @@ if (fgbDir) {
   if (files.length !== 33) errors.push(`dist/data/enriched/fgb 应有 33 个省级文件，实际 ${files.length} 个`);
 }
 
+// cnrail 2.0 数据版本：“2.0（来自cnrail）”需要独立的线路 GeoJSON、车站/线路/连接资料与索引。
+await requireFile('data/cnrail/provinces_index.json', 1_000);
+await requireFile('data/cnrail/stations.json', 100_000);
+await requireFile('data/cnrail/lines.json', 1_000);
+await requireFile('data/cnrail/station_connections.json', 1_000);
+await requireFile('data/cnrail/README.md');
+const cnrailDir = await requireDirectory('data/cnrail/geojson');
+if (cnrailDir) {
+  const files = (await readdir(cnrailDir)).filter(name => name.endsWith('.geojson'));
+  if (files.length !== 33) errors.push(`dist/data/cnrail/geojson 应有 33 个省级文件，实际 ${files.length} 个`);
+}
+const cnrailCache = await stat(resolve(dist, 'data/cnrail/cache')).catch(() => null);
+if (cnrailCache) errors.push('dist/data/cnrail/cache 不应进入运行包');
+
 const mergedData = await stat(resolve(dist, 'data/cnrailway.geojson')).catch(() => null);
 if (mergedData) errors.push('dist/data/cnrailway.geojson 不应进入运行包（体积过大）');
 
@@ -99,4 +113,4 @@ if (errors.length) {
   process.exit(1);
 }
 
-console.log('verify-dist: 通过（主应用构建入口、33 个省级数据、Cesium 资源、背景图与检查页入口完整）');
+console.log('verify-dist: 通过（主应用构建入口、正式/增强/cnrail 省级数据、Cesium 资源、背景图与检查页入口完整）');

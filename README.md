@@ -25,7 +25,9 @@ npm run preview
 
 运行按需读取 data/geojson/ 下的 33 个分省文件，不读取全国合并文件。超过 GitHub 单文件限制的 data/cnrailway.geojson 不纳入 Git，已有本地副本不受影响。数据字段、来源和许可见 [data/README.md](data/README.md)。
 
-仓库包含 GitHub Pages Actions 工作流。**GitHub Settings → Pages → Build and deployment → Source 必须选择 GitHub Actions**，不能选择 “Deploy from a branch”（尤其不能指向 `drive:/`）。分支根目录的 `index.html` 是 Vite 源码入口，直接由 Pages 提供时浏览器会请求 `/src/main.ts`，因路径不存在或 MIME 类型不是 JavaScript 而显示白屏；只有构建后的 `dist/` 才是可运行产物。工作流使用 Node 22 执行 `npm ci`、`npm run build`（其中 `verify:dist` 校验主应用构建入口、Cesium 资源、33 个分省数据和检查页），再上传 `dist`。推送 `main` 或 `drive` 后访问 https://hurricanedd.github.io/China-Railway-Train-Sim/。应用使用相对 base，支持仓库子路径。
+设置中的“铁路数据版本”提供三套数据：旧版正式（默认）、新版（OSM 标签增强）和 **2.0（来自cnrail）**。2.0 从 [中国铁路地图 cnrail](https://cnrail.geogv.org/zhcn/) 抓取并结构化线路分类（高速/快速/城际/普速客货/其他）、双线/单线、线路车站序列与设计速度/电气化，以及车站等级、运营路局、电报码、省市区和正线前后站/终点方向（连接资料单独存放，预留后续调用）；线路几何沿用正式分省 OSM 几何并叠加 cnrail 属性，以保留现有拓扑精度和 V1 区段编号。选择 2.0 后，车站选择、地图车站标注和最近站会切换到 cnrail 车站数据集。字段、颜色、来源、坐标转换和覆盖限制见 [data/cnrail/README.md](data/cnrail/README.md)；cnrail 内容按 CC BY-SA 4.0 提供，线路几何底图 © OpenStreetMap contributors。
+
+仓库包含 GitHub Pages Actions 工作流。**GitHub Settings → Pages → Build and deployment → Source 必须选择 GitHub Actions**，不能选择 “Deploy from a branch”（尤其不能指向 `drive:/`）。分支根目录的 `index.html` 是 Vite 源码入口，直接由 Pages 提供时浏览器会请求 `/src/main.ts`，因路径不存在或 MIME 类型不是 JavaScript 而显示白屏；只有构建后的 `dist/` 才是可运行产物。工作流使用 Node 22 执行 `npm ci`、`npm run build`（其中 `verify:dist` 校验主应用构建入口、Cesium 资源、正式/增强/cnrail 三套各 33 个分省数据和检查页），再上传 `dist`。推送 `main` 或 `drive` 后访问 https://hurricanedd.github.io/China-Railway-Train-Sim/。应用使用相对 base，支持仓库子路径。
 
 ## 线路人工检查
 
@@ -39,6 +41,6 @@ Demo 0.2 开放全国已有数据的车站出发与地图选点；新游戏先�
 
 起步：松开驻车，用 Shift/Ctrl 或滑杆调整牵引；按住 Space 制动，松开后缓解。P/Esc 暂停，停稳后可换向。最近线路不一定是正线；线路重叠时可放大或使用快捷出发。可以自由探索，也可完成“行驶 1 km 后停稳”的练习。
 
-全国开放不代表每个任意路线均已验收。地形不是铁路纵断面，站房等仍为平面影像，车辆和道床为简化表现。具体检查结果与边界见 [Demo 验收记录](docs/DEMO-ACCEPTANCE-2026-11-02.md)。
+全国开放不代表每个任意路线均已验收。地形不是铁路纵断面，站房等仍为平面影像，车辆和道床为简化表现。具体检查结果与边界见 [Demo 验收记录](docs/DEMO-ACCEPTANCE-2026-11-02.md)。设置中的“2.0（来自cnrail）”版本提供更完整的线路分类与车站等级资料，切换后线路显示按类别着色；其几何仍使用分省 OSM 数据，分类/连接资料的具体覆盖和限制见 [data/cnrail/README.md](data/cnrail/README.md)。
 
 开发前阅读 [AGENTS.md](AGENTS.md)，详细审查见 [项目审查报告](docs/PROJECT-AUDIT-2026-11-01.md)。

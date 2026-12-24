@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { isRailwayDataSource, type GameSettings } from '../config';
+import { isRailwayDataSource, RAILWAY_DATA_SOURCE_OPTIONS, type GameSettings } from '../config';
 import { isThemeMode, THEME_MODES } from '../core/theme';
 import { DEFAULT_DIALOG_MAP_TILES, DEFAULT_MAP_TILES, DIALOG_MAP_TILE_OPTIONS, isDialogMapTileId, isMapTileId, MAP_TILE_OPTIONS } from '../map/basemap';
 
@@ -43,11 +43,10 @@ function changeTheme(event: Event): void {
       <label class="setting-row data-source-setting">
         <div>
           <strong>铁路数据版本</strong>
-          <small>旧版为正式分省数据（默认）；新版使用 OSM 标签增强数据（限速、电气化），并优先加载 FlatGeobuf。两者线路走向、区段编号和存档兼容。切换后需返回主菜单或重新进入游戏生效。</small>
+          <small>旧版为正式分省数据（默认）；新版使用 OSM 标签增强数据（限速、电气化），并优先加载 FlatGeobuf；2.0（来自cnrail）使用 cnrail 2.0 的线路分类、双线/单线与车站资料。三者线路走向、区段编号和存档兼容。切换后需返回主菜单或重新进入游戏生效。</small>
         </div>
         <select :value="settings.railwayData" aria-label="铁路数据版本" @change="changeRailwayData">
-          <option value="formal">旧版（默认）</option>
-          <option value="enriched">新版（OSM 增强）</option>
+          <option v-for="option in RAILWAY_DATA_SOURCE_OPTIONS" :key="option.id" :value="option.id" :title="option.description">{{ option.name }}</option>
         </select>
       </label>
       <div class="setting-row"><div><strong>驾驶音效</strong><small>鸣笛与操作反馈</small></div><label class="switch"><input type="checkbox" :checked="settings.sound" @change="$emit('change', { ...settings, sound: ($event.target as HTMLInputElement).checked })" /><span /></label></div>
@@ -76,7 +75,7 @@ function changeTheme(event: Event): void {
         </label>
       </details>
       <div class="keyboard-guide"><h3>键盘操作</h3><div><span><kbd>Shift</kbd> 增加牵引</span><span><kbd>Ctrl</kbd> 减小牵引</span><span><kbd>Space</kbd> 制动 / 缓解</span><span><kbd>H</kbd> 鸣笛</span><span><kbd>X</kbd> 撒砂</span><span>鼠标拖动 / 滚轮 视角</span></div></div>
-      <details class="data-credits"><summary>数据来源与许可</summary><p>车站资料来自 12306 车站地址接口；铁路几何来自 OpenStreetMap 贡献者，遵循 ODbL 1.0。原始数据整理自 CRTrainRoute（MIT License）。车站和线路均使用 WGS84 坐标。</p><p>可选的“新版铁路数据”由同一份 OSM 线路按 <code>osm_id</code> 回查 Overpass API 补全限速/电气化等标签，几何与旧版完全一致，同样遵循 ODbL 1.0；标签缺失时显示“未配置”，不做推断。</p><p>三维地图瓦片可选高德卫星、高德卫星（带路网）、高德街道、百度卫星、ArcGIS 卫星和 Bing 卫星；选站与道岔弹窗另有高德卫星（带路网）/高德/百度街道与 ArcGIS 街道。高德底图 © 高德地图，百度底图 © 百度地图，ArcGIS 底图 © Esri。高德影像使用 GCJ-02、百度影像使用 BD-09MC（百度墨卡托投影），本应用只在显示层按瓦片反算到 WGS84，不写回车站、线路、拓扑或存档。</p><p>本应用不包含虚构全国限速。地形坡度来自 Cesium ion，仅用于第一版估算，不等同于真实铁路纵断面。</p><p>线路人工检查（只读开发工具）：<a href="./dev/railway-check/" target="_blank" rel="noopener">打开检查页 ↗</a></p></details>
+      <details class="data-credits"><summary>数据来源与许可</summary><p>车站资料来自 12306 车站地址接口；铁路几何来自 OpenStreetMap 贡献者，遵循 ODbL 1.0。原始数据整理自 CRTrainRoute（MIT License）。车站和线路均使用 WGS84 坐标。</p><p>可选的“新版铁路数据”由同一份 OSM 线路按 <code>osm_id</code> 回查 Overpass API 补全限速/电气化等标签，几何与旧版完全一致，同样遵循 ODbL 1.0；标签缺失时显示“未配置”，不做推断。</p><p>“2.0（来自cnrail）”的线路分类、双线/单线、设计速度、电气化、线路车站序列与车站等级/运营路局/电报码/正线连接等资料来自<a href="https://cnrail.geogv.org/zhcn/" target="_blank" rel="noopener">中国铁路地图 cnrail</a>（内容按 CC BY-SA 4.0 提供）。其线路几何由 OpenStreetMap 数据派生；为保留现有拓扑与 V1 存档兼容，本应用的 2.0 版本沿用分省 OSM 几何，并按线路名称叠加 cnrail 分类。车站坐标由 cnrail 地图坐标经仿射校正式转换到 WGS84。</p><p>三维地图瓦片可选高德卫星、高德卫星（带路网）、高德街道、百度卫星、ArcGIS 卫星和 Bing 卫星；选站与道岔弹窗另有高德卫星（带路网）/高德/百度街道与 ArcGIS 街道。高德底图 © 高德地图，百度底图 © 百度地图，ArcGIS 底图 © Esri。高德影像使用 GCJ-02、百度影像使用 BD-09MC（百度墨卡托投影），本应用只在显示层按瓦片反算到 WGS84，不写回车站、线路、拓扑或存档。</p><p>本应用不包含虚构全国限速。地形坡度来自 Cesium ion，仅用于第一版估算，不等同于真实铁路纵断面。</p><p>线路人工检查（只读开发工具）：<a href="./dev/railway-check/" target="_blank" rel="noopener">打开检查页 ↗</a></p></details>
     </div>
   </section>
 </template>

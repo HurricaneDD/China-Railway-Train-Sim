@@ -310,3 +310,15 @@ python outputs/scripts/check_datum.py       # 可选，坐标基准探测（需 
 - 已知限制：中国区 `maxspeed/electrified` 填充率参差，缺失区段界面显示“未配置”，不虚构、不推断；标签按 `osm_id` 匹配，不校验 OSM 要素版本；`gauge/usage/service/tracks/railway:ref` 当前只读入内存，不参与拓扑或界面显示。
 - 抓取缓存、日志和索引分片（`cache/`、`fetch*.log`、`provinces_index.part*.json`）已被 `.gitignore` 排除，不进仓库和构建产物。
 
+
+---
+
+## 九、cnrail 2.0 数据版本（`cnrail/`）
+
+- 来源：[中国铁路地图 cnrail](https://cnrail.geogv.org/zhcn/)（数据版本 `wtrans2-20261125`）。除特别注明的图文外，内容按 CC BY-SA 4.0 提供；线路几何底图 © OpenStreetMap contributors（ODbL 1.0）。
+- 内容：`cnrail/geojson/`（33 省，几何、要素顺序和 `osm_id` 与正式数据一致，新增 `cnrail_*` 线路分类属性）、`cnrail/provinces_index.json`、`cnrail/stations.json`（车站/设施分类、运营路局、电报码、省市区、坐标及 `lineIds`）、`cnrail/lines.json`（线路分类、双线/单线、设计速度、电气化、车站序列/里程、终点）和 `cnrail/station_connections.json`（每个车站的 `prev`/`next` 正线相邻站与终点方向，运行时暂不加载）。
+- 分类：线路按高速铁路、快速铁路、城际铁路、普通铁路（客运）、普通铁路（货运）、其他（专用线、联络线）着色；双线/单线另存为 `cnrail_tracks`。车站按 `station0`…`station5`、`stationf1/f2/f5`、`marshaling_yard1/2`、`signal_station`、`facility`、`depot`、`coach_yard` 分类，中文标签与 cnrail 图例对应。
+- 几何：cnrail 只通过矢量瓦片暴露线路几何，且几何本身取自 OpenStreetMap。为保留现有精确拓扑、派生区段 ID 与 V1 存档，`cnrail` 版本复用正式分省 OSM 几何，仅叠加 cnrail 分类；不复制高缩放 cnrail 矢量瓦片几何。
+- 坐标：cnrail 使用平移后的展示坐标。导入时用中文电报码匹配正式车站坐标拟合仿射变换，再换算为 WGS84；站点坐标与线路分类的逐项字段见 `cnrail/README.md`。
+- 生成脚本：`data/scripts/crawl_cnrail.py`（抓取，需 Python + mapbox-vector-tile）、`data/scripts/build_cnrail_dataset.py`（结构化，需 numpy/scipy/mapbox-vector-tile）和 `data/scripts/cnrail_common.py`（分类/名称/行政区工具）。抓取缓存、原始瓦片与中间日志位于 `data/cnrail/cache/`，已忽略，不进入运行包。
+- 已知边界：线路分类按线路名/最近 cnrail 瓦片区段匹配，密集枢纽或未命名站场可能取到相邻线路类别，`cnrail_source` 与 `cnrail_tile_type` 可用于筛选；设施（其他铁路设施/货场/动车整备场）仅在车站附近 z15 瓦片中采集，不保证全国完整；`prev`/`next` 是线路站点序列的前后站，不等同于上下行或联锁方向。

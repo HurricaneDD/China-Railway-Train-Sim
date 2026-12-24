@@ -41,6 +41,28 @@ SOFTWARE.
   “旧版” path never loads it.
 - License: BSD 3-Clause, © 2018 Björn Harrtell
 
+## cnrail / 中国铁路地图
+
+- Source: <https://cnrail.geogv.org/zhcn/> (中国铁路地图, by Kejing Peng / GeoV)
+- Used data: line classification, double/single-track, design speed/electrification,
+  station categories, operators, telegraph codes, locations, line station sequences
+  and per-station previous/next/destination relationships, plus vector-tile
+  station/facility points. Imported data lives in `data/cnrail/` and is described in
+  [data/cnrail/README.md](data/cnrail/README.md).
+- Geometry: the site exposes line geometry through vector tiles derived from
+  OpenStreetMap. To preserve the simulator's existing precise topology and V1
+  segment IDs, the cnrail data version reuses the per-province OpenStreetMap
+  geometry and adds cnrail classification attributes.
+- License for cnrail content: Creative Commons Attribution-ShareAlike 4.0
+  International (CC BY-SA 4.0), except images and other material with noted
+  exceptions. See <https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans>.
+- Underlying OpenStreetMap data: © OpenStreetMap contributors, ODbL 1.0;
+  attribution “© OpenStreetMap contributors” is retained in the in-app data credits
+  and in `data/cnrail/README.md`.
+- Coordinates: cnrail display coordinates are not WGS84. The import fits a single
+  affine transform from telecode-matched stations before storing WGS84 station
+  coordinates; line geometry is not offset.
+
 ## Map tile services
 
 The application displays raster tiles from the following public tile services.

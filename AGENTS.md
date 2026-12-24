@@ -87,8 +87,9 @@ China-Railway-Train-Sim-Kimi/
 │  ├─ provinces_index.json       33 个分省文件索引
 │  ├─ geojson/                   按需加载的正式分省线路（默认旧版）
 │  ├─ enriched/                  可选新版线路数据：增强 GeoJSON、FlatGeobuf 副本与覆盖率索引
+│  ├─ cnrail/                    2.0（来自cnrail）数据：分类 GeoJSON、车站/线路/连接资料（抓取缓存在 cnrail/cache/，不入库）
 │  ├─ cnrailway.geojson          全国合并文件，浏览器和构建均不使用
-│  └─ scripts/                   数据生成/自检脚本，不进入运行包
+│  └─ scripts/                   数据生成/自检脚本，不进入运行包（cnrail_common.py、crawl_cnrail.py、build_cnrail_dataset.py）
 ├─ media/
 │  └─ index/                     主界面背景图（1 张静态装饰图，非正式数据）
 ├─ src/
@@ -115,6 +116,7 @@ China-Railway-Train-Sim-Kimi/
 │  ├─ data/
 │  │  ├─ stations.ts             车站读取、筛选、搜索、pending 处理、地区显示名
 │  │  ├─ chinaProvinces.ts       省级边界简化路径与标签（显示用，China-GeoData MIT）
+│  │  ├─ cnrailLines.ts          cnrail 线路六类分类、颜色和双线/单线宽度
 │  │  ├─ stationDeparture.ts     车站周边可选线路快照（无编号、无拓扑计算）
 │  │  └─ railway.ts              分省加载、GeoJSON 适配、空间索引、派生拓扑
 │  ├─ core/
@@ -259,7 +261,7 @@ China-Railway-Train-Sim-Kimi/
 - 自动存档每 30 秒及切换后台时执行，固定 ID `autosave`；不依赖 `beforeunload` 异步写入。
 - 手动保存生成独立 ID；导入先检查版本、必要字段、所有驾驶数值、路线历史、数值范围和换向值，再写入。
 - 导出为单个 JSON 文件；删除需用户在界面确认；同 ID 导入另存副本。IndexedDB 等待 transaction.oncomplete，最终 abort 会报错；校验地理范围、历史单调性和编组数值。
-- `localStorage` 只存音效、自动保存、相机距离、轨道显示范围、三维地图瓦片 `mapTiles`、选站与道岔界面底图 `departureMapTiles`（`amap-hybrid` / `amap-street` / `amap-satellite` / `baidu-street` / `arcgis-street`，默认 `amap-hybrid`；车站始发与道岔弹窗共用，同时用于“选择出发位置”三维页）、铁路数据版本 `railwayData`（`formal` / `enriched`，默认 `formal`）、界面主题偏好 `theme`（`system` / `light` / `dark`，默认 `system`）、设置结构版本 `settingsVersion` 和世界时钟字段 `timeUseRealTime` / `timeDayNight` / `timeValue`；旧设置缺少这些字段时使用默认值，未知瓦片回落到默认，未知铁路数据版本回落到 `formal`，未知主题回落到“跟随系统”。`settingsVersion < 2` 的旧设置会迁移为默认同步现实时间并开启昼夜更替（`timeUseRealTime=true`、`timeDayNight=true`）；已写入 v2 的设置尊重用户显式关闭，但仍按“现实时间 ⇒ 昼夜更替”“昼夜更替关闭 ⇒ 现实时间关闭”校正。
+- `localStorage` 只存音效、自动保存、相机距离、轨道显示范围、三维地图瓦片 `mapTiles`、选站与道岔界面底图 `departureMapTiles`（`amap-hybrid` / `amap-street` / `amap-satellite` / `baidu-street` / `arcgis-street`，默认 `amap-hybrid`；车站始发与道岔弹窗共用，同时用于“选择出发位置”三维页）、铁路数据版本 `railwayData`（`formal` / `enriched` / `cnrail`，默认 `formal`；`cnrail` 在设置中显示为“2.0（来自cnrail）”）、界面主题偏好 `theme`（`system` / `light` / `dark`，默认 `system`）、设置结构版本 `settingsVersion` 和世界时钟字段 `timeUseRealTime` / `timeDayNight` / `timeValue`；旧设置缺少这些字段时使用默认值，未知瓦片回落到默认，未知铁路数据版本回落到 `formal`，未知主题回落到“跟随系统”。`settingsVersion < 2` 的旧设置会迁移为默认同步现实时间并开启昼夜更替（`timeUseRealTime=true`、`timeDayNight=true`）；已写入 v2 的设置尊重用户显式关闭，但仍按“现实时间 ⇒ 昼夜更替”“昼夜更替关闭 ⇒ 现实时间关闭”校正。
 
 ### 4.8 模拟倍速
 
@@ -327,7 +329,7 @@ China-Railway-Train-Sim-Kimi/
 ### 4.14 三维地图车站站名标注
 
 - `StationLabelRenderer.ts` 负责三维地图车站圆点和悬浮站名；`stationLabels.ts` 提供近邻筛选、站名截断和屏幕标签防重叠纯函数。选省概览/地图选点通过 `CesiumMap.showStations` 显示该省有坐标车站；进入驾驶后由 `CesiumMap.animate` 每帧把机车位置传给渲染器，自动切换到列车周边标注。返回主菜单、读档或重新进入驾驶时清理旧标注。
-- 站名标签是 Cesium Entity Label：浅色文字、深色半透明底、深色描边，锚点位于车站圆点上方 12 px，因此文字悬空而不是压住站点。标签使用 WGS84 站坐标，圆点与站名采用 `HeightReference.RELATIVE_TO_GROUND` 保持在地形表面上方 30 m（地形未加载时按椭球面），高海拔车站不再沉入地下；不参与轨道、拓扑、动力学或存档。站名由 `stationLabelText` 在原始站名后补一次“站”（已有“站”不重复），字号 16 px，标签碰撞框高度 26 px。
+- 站名标签是 Cesium Entity Label：浅色文字、深色半透明底、深色描边，锚点位于车站圆点上方 12 px，因此文字悬空而不是压住站点。标签使用 WGS84 站坐标，圆点与站名采用 `HeightReference.RELATIVE_TO_GROUND` 保持在地形表面上方 30 m（地形未加载时按椭球面），高海拔车站不再沉入地下；不参与轨道、拓扑、动力学或存档。站名由 `stationLabelTextFor` 使用 `full_name`（旧版 `full_name` 已含“站”；cnrail 设施名如“西安机务段”不强行追加“站”），字号 16 px，标签碰撞框高度 26 px；实体与标签集合改用 `stationKey`（cnrail kid 或旧版电报码）作为键。
 - 距离与数量限制：驾驶时只在列车 20 km 内创建车站实体（`renderDistance`），站名和圆点在 14 km 内显示（`displayDistance`），二者共用同一个 `NearFarScalar(11200, 1, 14000, 0)` 透明度带，从约 11.2 km 开始同步淡入/淡出到 14 km 完全透明；最多 120 个周边车站实体。列车移动超过 2 km 才重新筛选周边车站，避免 50× 倍速下每帧增删实体；标签屏幕布局每 200 ms 最多重算一次。
 - 标签防重叠：用当前相机把候选站投影到屏幕，最多保留 60 个互不重叠的站名。选省概览也使用同一防重叠逻辑，避免省域视图 88–235 个站名堆叠；没有通过防重叠的站点仍保留圆点。最近或前方站名不保证一定可见，密集站场需放大地图或查看站点圆点。
 - 选省预览的相机移动期间（`camera.moveStart` 到 `moveEnd`）隐藏站名标签、保留站点圆点，避免缩放/拖动时反复做屏幕布局和标签绘制；相机静止后重新计算并恢复标签。驾驶模式不受影响。
@@ -373,15 +375,16 @@ China-Railway-Train-Sim-Kimi/
 - 浅色主题使用中性纯白/灰阶底色（页面、面板、对话框、卡片、下拉和加载层均为 `#ffffff` 或 `#f5f5f5`–`#fafafa` 中性灰，不再带绿色底），绿色只保留在强调文字、描边、按钮填充和选中态上。正文与次要文字进一步加深：`--text #0b0b0b`、`--text-soft #181818`、`--text-dim #272727`、`--muted #4a4a4a`、`--muted-strong #303030`；`--accent` 取 `#35530a`。这些颜色在白色/浅灰表面的 WCAG 对比度均 ≥ 8:1（正文约 19.7:1，`--muted` 约 8.9:1），`--accent-ink` 在 `--accent-bright` 上约 15.3:1。深色主题沿用原视觉。
 - 浅色主题下“选择出发位置”的省份预览第二步不再显示全屏地图遮罩：`--map-shade` 在 `:root[data-theme='light']` 中设为 `none`，且 `App.vue` 只在省份选择第一步渲染 `.map-shade`。旧浅色渐变从左侧约 97% 白、37% 处仍约 90% 白过渡到 70% 处 30% 白，相当于给卫星影像盖一层近白蒙版，在对话框周围形成明显白色光晕并妨碍地图选点。深色主题第一步仍保留原压暗渐变；面板边框与黑色投影不变；主菜单、驾驶 HUD 或道岔/车站始发弹窗不受影响。
 
-### 4.18 铁路数据版本：旧版（默认）/ 新版 OSM 增强
+### 4.18 铁路数据版本：旧版（默认）/ 新版 OSM 增强 / 2.0（来自cnrail）
 
-- 设置新增“铁路数据版本”，`GameSettings.railwayData: 'formal' | 'enriched'`，localStorage 字段同名，**默认 `formal` 旧版**；旧设置没有该字段或值未知时同样回落旧版。该设置只影响线路数据来源，不写入 V1 存档，不改变车站、动力学、相机或拓扑规则。
+- 设置新增“铁路数据版本”，`GameSettings.railwayData: 'formal' | 'enriched' | 'cnrail'`，localStorage 字段同名，**默认 `formal` 旧版**；旧设置没有该字段或值未知时同样回落旧版。选项由 `RAILWAY_DATA_SOURCE_OPTIONS` 统一提供，`cnrail` 的友好名称是 **“2.0（来自cnrail）”**。该设置决定线路数据来源；仅 `cnrail` 会把车站数据集切到 `data/cnrail/stations.json`，旧版/增强继续使用 12306 `stations.json`。不写入 V1 存档，不改变拓扑/动力学规则。
 - 旧版：`data/geojson/` 正式分省 GeoJSON，即此前全部功能使用的数据。新版：`data/enriched/`（33 省增强 GeoJSON + FlatGeobuf 副本 + `provinces_index.json`），按 `osm_id` 回查 Overpass 追加 `maxspeed/electrified/voltage/frequency/gauge/usage/service/tracks/railway:ref`；几何、要素顺序、原 8 字段与派生区段 ID 与旧版完全一致，V1 存档通用。
 - 加载链：`RailwayRepository.loadIndex` 在新版下先读正式索引并尝试合并 `enriched/provinces_index.json`（改 `province.file`、原路径存 `fallbackFile`）；`loadProvince` 依次尝试 **增强 FGB（`enriched/fgb/`）→ 增强/正式 GeoJSON → `fallbackFile` 正式 GeoJSON**，任一级失败静默降级。旧版只读正式 GeoJSON。`fetchBinary` 与 `fetchJson` 共用 20 秒超时和流式下载进度；FGB 解析阶段只上报 0/1，不做增量。
 - FGB 反序列化为与 GeoJSON 相同的 FeatureCollection 形状（`src/data/flatgeobufLoader.ts`）；转换脚本 `data/scripts/convert_fgb.mjs` 在序列化前按全部特征属性键并集补 `null`，否则逐特征独有键会整列丢失。运行时仍是整文件下载 + 主线程解码，不使用 HTTP Range 或内置 R-tree。
 - 运行中切换：设置变更先持久化。驾驶中（`session.running`）只提示“返回主菜单后生效”，不重建仓库；返回主菜单或非驾驶状态下 `GameSession.setRailwayDataSource` 重建 `RailwayRepository` 并清空已加载省份、派生拓扑、限速/电气化缓存，避免新旧数据混用。新版索引不可用时保留旧仓库并提示。
 - HUD 使用 `currentSpeedLimit()` / `currentElectrification()`（按区段缓存）：新版显示 OSM `maxspeed`（纯数字或 `none`，超速 1 km/h 变红，仅警示不改动力学）和线路名后的“· 电气化 25kV AC 50Hz”；旧版没有标签，自然显示“未配置”且无后缀。`gauge/usage/service/tracks/railway:ref` 目前只读入 `RailProperties`，不参与拓扑或界面。
-- 构建：`vite.config.ts` 复制 `enriched/geojson`、`enriched/fgb`、`enriched/provinces_index.json` 到 `dist/data`（约 +247 MB，总数据约 371 MB）；`verify-dist.mjs` 检查 33 个增强 GeoJSON 与 33 个 FGB 及索引存在。检查页仍只用正式数据，不注入 `BinaryFetcher`。
+- 2.0（来自cnrail）：`data/cnrail/`。`geojson/` 与正式分省文件的几何、顺序和 `osm_id` 完全一致，追加 `cnrail_class / cnrail_tracks / cnrail_id / cnrail_name / cnrail_source / cnrail_tile_type / cnrail_color`；分类来自 cnrail `rail` 矢量瓦片的 HSR/RR/R/F/NONE 与线路 API，并拆出名称含“城际”的 `intercity`，`LINK`/铁路渡轮归 `other`。`cnrail_tracks` 优先取线路 API 的 `lines`，多区段混合时退回瓦片类型的 `2` 后缀。站点 `stations.json` 含分类（station0…station5、stationf1/f2/f5、marshaling_yard1/2、signal_station、facility、depot、coach_yard）、运营路局、电报码、省市区和 `lineIds`；完整 `prev`/`next` 正线相邻站与线路终点方向在 `station_connections.json`（当前不随启动加载，预留），线路元数据/车站序列/里程/设计速度/电气化在 `lines.json`。`GameSession.setRailwayDataSource` 会同时换车站数据集并清空 stationCache；`App.selectProvince` 的省域预览、`CesiumMap.showProvinceRailway` 和 `RailRenderer` 按类别着色，双线略宽；省域地图选点面板与车站始发弹窗有类别图例。cnrail 只通过矢量瓦片暴露几何且其几何取自 OSM，为保留精确拓扑、派生区段 ID 与 V1 存档，2.0 复用正式 OSM 几何而不复制瓦片几何；分类按线路名/最近瓦片区段匹配，`cnrail_source` 记录来源；设施只在车站附近 z15 瓦片采集；站点坐标用中文电报码匹配正式车站拟合仿射后转 WGS84。抓取/生成脚本为 `data/scripts/cnrail_common.py`、`crawl_cnrail.py`、`build_cnrail_dataset.py`，缓存 `data/cnrail/cache/` 被忽略；字段、颜色、统计和限制见 `data/cnrail/README.md`。
+- 构建：`vite.config.ts` 复制 `enriched/geojson`、`enriched/fgb`、`enriched/provinces_index.json` 以及 `cnrail/geojson`、`cnrail/stations.json`、`cnrail/lines.json`、`cnrail/station_connections.json`、`cnrail/provinces_index.json`、`cnrail/README.md` 到 `dist/data`，不复制 `cnrail/cache`；`verify-dist.mjs` 检查三套各 33 个省级 GeoJSON、增强 FGB 和 cnrail 数据文件存在。检查页仍只用正式数据，不注入 `BinaryFetcher`。
 
 ## 5. GitHub Pages 构建与部署
 
@@ -454,7 +457,7 @@ Token 集中在 `src/config.ts` 的 `APP_CONFIG.cesiumIonToken`，初始化时�
 | 跟随系统与固定主题 | 系统外观变化只能影响 `theme === 'system'`；固定浅色/深色时 `matchMedia` 事件必须被忽略。切换设置后立即应用并写入 localStorage，不要要求刷新页面。 |
 | 三维/二维地图配色 | Cesium 影像与光照、列车/座舱材质、轨道颜色、`JunctionMap`/`StationDepartureMap` 的 Canvas 底图与线路配色属于地图数据可视化，不随界面主题切换；不要为浅色模式给卫星底图叠加浅色蒙版或重画线路。 |
 | 新版 FGB 列集合 | FlatGeobuf 列集合由特征集推导，逐特征独有键会整列丢失；转换前必须按全部特征属性键并集补 `null`。运行时把 `null` 当 `undefined`，不得据此判断标签存在。 |
-| 铁路数据版本切换 | 驾驶中只保存设置并提示“返回主菜单后生效”，不得原地重建 `RailwayRepository`：旧仓库仍有位置、拓扑和 HUD 缓存。切换必须重建仓库并清空已加载省份、边界/出口与限速缓存；新版索引不可用时保留旧仓库并提示。 |
+| 铁路数据版本切换 | 驾驶中只保存设置并提示“返回主菜单后生效”，不得原地重建 `RailwayRepository`：旧仓库仍有位置、拓扑和 HUD 缓存。切换必须重建仓库并清空已加载省份、边界/出口与限速缓存；cnrail 还会重建车站数据集并清空 `stationCache`；新版索引不可用时保留旧仓库并提示。 |
 | 新版数据缺失 | 构建必须复制 `enriched/geojson`、`enriched/fgb`、`enriched/provinces_index.json`，否则 `verify-dist` 失败；运行时逐级回退正式数据并保持默认旧版，不得让新版缺失阻断启动。 |
 
 ## 8. 数据检查结果
@@ -1386,3 +1389,13 @@ D:/APPS/miniconda3/python.exe data/scripts/verify_outputs.py
 - 改动 `App.vue`：`ProvinceLoadingState` 增加 `barLabel`；`selectProvince` 从省份索引取当前文件名（如 `630000-青海省.geojson`）作为线路阶段标签，地图阶段为“地图瓦片”。详情行移到标题下方、进度条上方，百分比仍在该行右侧；确定进度条的填充层中央叠加文件/内容标签。
 - 改动 `src/style.css`：新增 `.province-loading-status`（灰色、居中，两侧留出百分比空间）与 `.province-loading-bar-label`（卡片底色标签）；进度条改为 26 px（≤959）/34 px（≥960）以容纳文字，填充改为 `linear-gradient(var(--accent), var(--accent-bright))`，避免旧 Chromium 不支持 `color-mix` 导致填充透明；圆点区高度与进度条一致。主题令牌未改。
 - 验证：8062 + headless Chromium 1848×914 选择青海省，线路阶段状态行 `x=535,w=778,y=461` 居中，百分比在右，进度条 `535,496,778×34`，中心标签 `630000-青海省.geojson`（175×22），填充宽度随进度平滑变化；进入地图阶段状态行居中显示“正在加载地图数据”，5 点动画保留，结束后正常淡出。`npx vitest run tests` 32 文件、202 项通过；`npm run build`（含 verify:dist）通过。正式数据、拓扑、动力学与 V1 存档未修改。
+
+### 2026-12-24 — drive/main 同步与 cnrail 2.0 线路、车站数据版本
+
+- 分支操作：先把原工作区未提交的选省加载进度页修复提交为 `004ff4a`；将 `drive` 并入 `main` 得到合并提交 `1dcc51b`，随后把 `drive` 快进到同一提交，`main` 与 `drive` 内容一致。再从 `drive` 创建并切到 `cnrail-newline`。8062 的 Docker 容器 `crts-dev-8062` 绑定挂载本工作区，重启后即服务新分支。main/drive 已推送到 origin（均为 `1dcc51b`），`cnrail-newline` 作为本项目的新分支在完成后推送。
+- 用户要求：检查并爬取 [cnrail 2.0](https://cnrail.geogv.org/zhcn/) 的全国线路/车站数据，统一结构化后作为新的线路数据版本加入；设置中友好名称为 **“2.0（来自cnrail）”**；线路按高速/快速/城际/普通客/普通货/其他分类并用不同颜色；车站按重要枢纽/客货等级/编组站/货运站/线路所/设施/货场/动车整备场分类，保留运营路局、电报码、省市县以及正线前后站/终点方向；“正线通达”关系先结构化留存，不要求本轮在界面使用。
+- 抓取：用 cnrail `/api/poi/{kid}` 沿车站 `connection` 做多源闭包（初始北京站 + z8/z9/z10 瓦片 `railpoi` + z15 站点瓦片），并抓取 `/api/feature/{eid}` 线路元数据（826 条线路）。站点共 9,206 条全国铁路 POI；z10 用于线路 `rail` 瓦片分类（3,648 个瓦片），z8/z9 提供额外线路名/类型；z15 逐站瓦片补充 `railpoi` 分类并采集 `imptpoi` 中的铁路设施。`railway_facility/railway_depot/railway_coach_yard` 共 35 个设施（16/13/6），站点未分类 69 条（0.75%）。爬取缓存位于 `data/cnrail/cache/`（已忽略）。
+- 数据：`data/cnrail/geojson/` 33 省、324,634 个要素，几何/顺序/`osm_id` 与正式数据一致，追加 `cnrail_class/cnrail_tracks/cnrail_id/cnrail_name/cnrail_source/cnrail_tile_type/cnrail_color`；分类来自瓦片 HSR/RR/R/F/NONE + 线路 API + 名称含“城际”单独归 `intercity` + LINK/铁路渡轮归 `other`。双层/单轨优先取线路 API `lines`，多区段混合退回瓦片类型后缀。类计数：高速 50,776、快速 25,579、城际 9,436、普客 171,879、普货 30,346、其他 36,618；253,473 个要素匹配到线路 API id；classification source 为 name+spatial 98,951、api 124,062、spatial 30,601、name 43,745、fallback 27,275。`data/cnrail/stations.json` 9,241 条（含 35 设施）、`lines.json` 826 条、`station_connections.json` 8,834 个有连接车站（7.3 MB，运行时不加载）；cnrail 展示坐标用 2,728 个电报码匹配的正式车站拟合仿射转换到 WGS84（中位残差 114.9 m、P90 236.5 m），线路几何不做二次偏移。
+- 代码：`RailwayDataSource` 增加 `cnrail`，`RAILWAY_DATA_SOURCE_OPTIONS` 统一提供设置标签；`GameSession.setRailwayDataSource` 在 cnrail 与旧版/增强之间切换时重建 `StationRepository` 为 `cnrail/stations.json` 或正式 `stations.json`，清空 `stationCache`；`StationRepository` 支持数据集路径和 `stationKey`（cnrail kid，否则电报码），设施 `full_name` 不强行补“站”；`StationLabelRenderer` 实体/标签集合改用 `stationKey`。`cnrailLines.ts` 集中六类分类/颜色/双线宽度；省域预览 `CesiumMap.showProvinceRailway`、驾驶钢轨 `RailRenderer`、车站始发 2D 图按分类着色；省域“地图选点”页签和车站始发弹窗增加分类图例；车站列表行显示 cnrail 类别标签，车站始发头部显示类别和运营路局。`vite.config.ts` 复制 `cnrail` 成品文件（不含 cache），`verify-dist.mjs` 校验 33 个 cnrail GeoJSON、站点/线路/连接/索引/README。数据/抓取脚本为 `data/scripts/cnrail_common.py`、`crawl_cnrail.py`、`build_cnrail_dataset.py`；`data/README.md`、`THIRD_PARTY_NOTICES.md` 与 README 已同步来源、许可和限制。
+- 验证：`npm test` 33 文件、209 项通过；`npx vue-tsc --noEmit` 通过；`npm run build`（含 `verify:dist`）通过。8062 + headless Chromium 实测：设置下拉显示“2.0（来自cnrail）”；切换后 `session.railway.source`/`session.stations.dataset` 均为 `cnrail`，车站数 9,241（35 设施）；安徽省预览站名列表显示“小型车站（无旅客服务）/中等车站（客/货）”等类别，网络区段按 passenger/hsr/freight/other/fast 分类；地图选点页签显示六类图例；搜索“机务段”显示“北京机务段…其他铁路设施”；打开北京南始发弹窗显示“重要枢纽（客/货）·中国铁路北京局”和高速/城际/普客/其他线路类别；全程控制台无错误。
+- 已知边界：cnrail 只通过矢量瓦片提供线路几何，2.0 复用正式 OSM 几何以保留拓扑和 V1 区段编号；线路分类按线路名/最近瓦片区段匹配，密集枢纽或未命名站场可能取到相邻类别（`cnrail_source`/`cnrail_tile_type` 可审计）；设施仅从车站附近 z15 瓦片采集，非全国全量；69 个站点未在任何已抓取瓦片命中分类；`prev`/`next` 是 cnrail 线路站点序列的前/后一站，不代表上下行或联锁；`station_connections.json` 当前不随启动加载。

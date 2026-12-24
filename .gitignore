@@ -15,3 +15,8 @@ output/
 /data/enriched/fetch*.log
 /data/enriched/provinces_index.part*.json
 /data/scripts/__pycache__/
+
+# cnrail 2.0 抓取缓存、原始瓦片与中间结果不入库；成品数据文件入库。
+/data/cnrail/cache/
+/data/cnrail/*.log
+/data/cnrail/*.tmp

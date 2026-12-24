@@ -6,7 +6,13 @@ import { resolve } from 'node:path';
 
 function railwayData(): Plugin {
   // 可选新版线路数据：增强 GeoJSON、FlatGeobuf 副本与覆盖率索引；缺失时构建跳过并由运行时回退。
-  const files = ['stations.json', 'provinces_index.json', 'geojson', 'enriched/geojson', 'enriched/fgb', 'enriched/provinces_index.json'];
+  const files = [
+    'stations.json', 'provinces_index.json', 'geojson',
+    'enriched/geojson', 'enriched/fgb', 'enriched/provinces_index.json',
+    // cnrail 2.0：只复制成品数据，抓取缓存（data/cnrail/cache）不进入运行包。
+    'cnrail/geojson', 'cnrail/stations.json', 'cnrail/lines.json',
+    'cnrail/station_connections.json', 'cnrail/provinces_index.json', 'cnrail/README.md',
+  ];
   return {
     name: 'railway-data',
     configureServer(server) {

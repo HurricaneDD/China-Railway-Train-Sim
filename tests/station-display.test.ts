@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { APP_CONFIG } from '../src/config';
 import {
-  chooseStationLabels, nearbyStations, stationLabelRect, stationLabelText, stationLabelWidth,
+  chooseStationLabels, nearbyStations, stationLabelRect, stationLabelText, stationLabelTextFor, stationLabelWidth,
   type StationScreenLabel,
 } from '../src/map/stationLabels';
 import type { Station } from '../src/types';
@@ -42,6 +42,8 @@ describe('三维地图车站站名标注', () => {
     expect(label.endsWith('…站')).toBe(true);
     expect(stationLabelText('  南京南  ')).toBe('南京南站');
     expect(stationLabelText('南京南站')).toBe('南京南站');
+    expect(stationLabelTextFor({ name: '北京南', full_name: '北京南站' })).toBe('北京南站');
+    expect(stationLabelTextFor({ name: '李营所', full_name: '李营所' })).toBe('李营所');
     expect(stationLabelWidth('南京南站')).toBeGreaterThan(stationLabelWidth('京'));
     expect(stationLabelWidth('Nanjing')).toBeGreaterThan(stationLabelWidth('N'));
     expect(APP_CONFIG.stationLabels.fontSize).toBeGreaterThanOrEqual(16);
@@ -55,9 +57,9 @@ describe('三维地图车站站名标注', () => {
     expect(rect.right).toBe(430);
 
     const labels: StationScreenLabel[] = [
-      { telecode: 'A', text: '南京', x: 400, y: 300, width: 60, priority: 1 },
-      { telecode: 'B', text: '南京南', x: 408, y: 300, width: 70, priority: 0 },
-      { telecode: 'C', text: '中华门', x: 620, y: 300, width: 60, priority: 2 },
+      { key: 'A', text: '南京', x: 400, y: 300, width: 60, priority: 1 },
+      { key: 'B', text: '南京南', x: 408, y: 300, width: 70, priority: 0 },
+      { key: 'C', text: '中华门', x: 620, y: 300, width: 60, priority: 2 },
     ];
     expect(chooseStationLabels(labels, { width: 800, height: 600 }, 10)).toEqual(['B', 'C']);
     expect(chooseStationLabels(labels, { width: 800, height: 600 }, 1)).toEqual(['B']);
@@ -66,8 +68,8 @@ describe('三维地图车站站名标注', () => {
 
   it('屏幕外标签不参与布局，显示/渲染距离保持渲染半径更大', () => {
     const offscreen: StationScreenLabel[] = [
-      { telecode: 'OFF', text: '屏外', x: -100, y: 300, width: 60, priority: 0 },
-      { telecode: 'A', text: '南京', x: 400, y: 300, width: 60, priority: 1 },
+      { key: 'OFF', text: '屏外', x: -100, y: 300, width: 60, priority: 0 },
+      { key: 'A', text: '南京', x: 400, y: 300, width: 60, priority: 1 },
     ];
     expect(chooseStationLabels(offscreen, { width: 800, height: 600 }, 10)).toEqual(['A']);
     const config = APP_CONFIG.stationLabels;

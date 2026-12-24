@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
-import { stationRegionLabel, type StationRepository } from '../data/stations';
+import { stationKey, stationRegionLabel, type StationRepository } from '../data/stations';
+import type { RailwayDataSource } from '../config';
+import { CNRAIL_LINE_CLASSES } from '../data/cnrailLines';
 import ProvinceMap from './ProvinceMap.vue';
 import type { ProvinceInfo, Station, StationResult } from '../types';
 import { isStation } from '../types';
 
-const props = defineProps<{ stations: StationRepository; provinces: ProvinceInfo[]; selectedProvince: string; busy: boolean }>();
+const props = defineProps<{ stations: StationRepository; provinces: ProvinceInfo[]; selectedProvince: string; busy: boolean; dataSource: RailwayDataSource }>();
 const emit = defineEmits<{ close: []; province: [name: string]; resetProvince: []; station: [station: Station]; location: [] }>();
 // 两步流程：必须先点选具体省份，再进入该省地图预览（车站搜索 / 地图选点）。
 const step = computed(() => (props.selectedProvince ? 'preview' : 'province'));
@@ -85,9 +87,9 @@ function choose(station: StationResult): void {
         </div>
         <div class="result-meta"><span>{{ query || city ? '搜索结果' : `${selectedProvince}车站名录` }}</span><span>{{ allResults.length }} 条</span></div>
         <div class="station-results">
-          <button v-for="station in results" :key="station.telecode" class="station-row" :disabled="busy" @click="choose(station)">
-            <span class="station-code">{{ station.telecode }}</span>
-            <span class="station-name"><strong>{{ station.name }}</strong><small>{{ stationRegionLabel(station) }}</small></span>
+          <button v-for="station in results" :key="stationKey(station)" class="station-row" :disabled="busy" @click="choose(station)">
+            <span class="station-code">{{ station.telecode || '—' }}</span>
+            <span class="station-name"><strong>{{ station.name }}</strong><small>{{ stationRegionLabel(station) }}<template v-if="station.categoryLabel"> · {{ station.categoryLabel }}</template></small></span>
             <span class="row-arrow">→</span>
           </button>
           <button v-if="results.length < allResults.length" class="button button-ghost full-width" @click="limit += 60">显示更多车站（已显示 {{ results.length }}）</button>
@@ -97,7 +99,7 @@ function choose(station: StationResult): void {
       <div v-else class="panel-body map-picker">
         <div class="map-instruction ready">
           <span class="step-number">01</span>
-          <div><strong>{{ selectedProvince }}地图预览</strong><p>黄绿色线条为该省国铁区段，圆点为有坐标车站，可自由缩放平移查看。</p></div>
+          <div><strong>{{ selectedProvince }}地图预览</strong><p>{{ dataSource === 'cnrail' ? '彩色线条为该省国铁区段（颜色对应线路类别，双线略宽），圆点为有坐标车站，可自由缩放平移查看。' : '黄绿色线条为该省国铁区段，圆点为有坐标车站，可自由缩放平移查看。' }}</p></div>
         </div>
         <div class="map-instruction">
           <span class="step-number">02</span>
@@ -105,6 +107,11 @@ function choose(station: StationResult): void {
         </div>
         <button class="button button-primary full-width" :disabled="busy" @click="$emit('location')">{{ busy ? '正在处理线路数据…' : '收起面板 · 全屏地图选点' }}</button>
         <p class="fine-print">最大吸附距离 5 km，超出会明确失败并保留在预览。无坐标车站及非国铁线路不会作为出生点。</p>
+        <div v-if="dataSource === 'cnrail'" class="line-class-legend">
+          <strong>cnrail 2.0 线路类别</strong>
+          <span v-for="item in CNRAIL_LINE_CLASSES" :key="item.id"><i :style="{ background: item.color }" />{{ item.name }}</span>
+          <small>双线比单线略宽；几何沿用现有分省区段，分类与双线/单线信息来自 cnrail 2.0。</small>
+        </div>
       </div>
     </template>
   </section>

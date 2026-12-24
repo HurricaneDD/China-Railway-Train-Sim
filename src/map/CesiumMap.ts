@@ -5,6 +5,7 @@ import {
   ScreenSpaceEventHandler, ScreenSpaceEventType, UrlTemplateImageryProvider, WebMercatorTilingScheme, Viewer,
 } from 'cesium';
 import { APP_CONFIG } from '../config';
+import { cnrailLineColor, cnrailLineDisplayWidth } from '../data/cnrailLines';
 import type { GameSession } from '../core/session';
 import type { CameraMode, LonLat, RailSegment, Station } from '../types';
 import { BASEMAPS, DEFAULT_MAP_TILES, type BasemapCoordinateSystem, type MapTileId } from './basemap';
@@ -382,8 +383,17 @@ export class CesiumMap {
     this.provinceCameraMoving = true;
     let west = Infinity, south = Infinity, east = -Infinity, north = -Infinity;
     const provinceColor = Color.fromCssColorString('#d8ff62');
+    // cnrail 2.0 区段按线路分类着色、双线略宽；旧版/增强版继续使用统一的荧光绿。
+    const provinceStyles = segments.map((segment) => ({
+      color: segment.properties?.cnrailClass
+        ? Color.fromCssColorString(cnrailLineColor(segment.properties.cnrailClass))
+        : provinceColor,
+      width: segment.properties?.cnrailClass
+        ? cnrailLineDisplayWidth(segment.properties.cnrailClass, segment.properties.cnrailTracks)
+        : 2,
+    }));
     const segmentPositions: Cartesian3[][] = [];
-    const geometryInstances = segments.map((segment) => {
+    const geometryInstances = segments.map((segment, index) => {
       const positions = segment.points.map((point) => {
         west = Math.min(west, point.lon); east = Math.max(east, point.lon);
         south = Math.min(south, point.lat); north = Math.max(north, point.lat);
@@ -391,20 +401,20 @@ export class CesiumMap {
       });
       segmentPositions.push(positions);
       return new GeometryInstance({
-        geometry: new GroundPolylineGeometry({ positions, width: 2 }),
-        attributes: { color: ColorGeometryInstanceAttribute.fromColor(provinceColor) },
+        geometry: new GroundPolylineGeometry({ positions, width: provinceStyles[index].width }),
+        attributes: { color: ColorGeometryInstanceAttribute.fromColor(provinceStyles[index].color) },
       });
     });
     // GroundPolylinePrimitive 要等 Cesium 异步构建贴地几何并完成地形分类；
-    // 大省（上万条区段）可能让浅绿色线路晚于车站十几秒甚至更久才出现。
+    // 大省（上万条区段）可能让线路晚于车站十几秒甚至更久才出现。
     // 先同步构建一层椭球面折线作为即时预览（关闭地形深度遮挡以免被山体埋住），
     // 贴地几何 ready 后立即移除并恢复地形深度测试。
-    const fallbackInstances = segmentPositions
-      .filter((positions) => positions.length >= 2)
-      .map((positions) => new GeometryInstance({
-        geometry: new PolylineGeometry({ positions, width: 2 }),
-        attributes: { color: ColorGeometryInstanceAttribute.fromColor(provinceColor) },
-      }));
+    const fallbackInstances = segmentPositions.flatMap((positions, index) => positions.length >= 2
+      ? [new GeometryInstance({
+        geometry: new PolylineGeometry({ positions, width: provinceStyles[index].width }),
+        attributes: { color: ColorGeometryInstanceAttribute.fromColor(provinceStyles[index].color) },
+      })]
+      : []);
     if (fallbackInstances.length > 0) {
       // 一次性批量 Primitive：一条绘制命令，避免上万条折线各带 Material 在缩放时拖垮帧率。
       const fallback = new Primitive({

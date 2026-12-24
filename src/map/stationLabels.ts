@@ -1,4 +1,5 @@
 import { APP_CONFIG } from '../config';
+import { stationDisplayLabel, stationKey } from '../data/stations';
 import type { LonLat, Station } from '../types';
 import { distance } from '../utils/geo';
 
@@ -18,7 +19,8 @@ export interface NearbyStation {
 }
 
 export interface StationScreenLabel {
-  telecode: string;
+  /** 车站主键（cnrail kid 或旧版电报码）。 */
+  key: string;
   text: string;
   /** Screen anchor (the station point), in CSS pixels. */
   x: number;
@@ -52,7 +54,7 @@ export function nearbyStations(
     const metres = distance(center, { lon: station.longitude, lat: station.latitude });
     if (metres <= radius) found.push({ station, distance: metres });
   }
-  found.sort((a, b) => a.distance - b.distance || a.station.telecode.localeCompare(b.station.telecode));
+  found.sort((a, b) => a.distance - b.distance || stationKey(a.station).localeCompare(stationKey(b.station)));
   return found.slice(0, limit);
 }
 
@@ -60,11 +62,18 @@ export function nearbyStations(
  * Station records omit the display suffix "站". Append it once while keeping
  * the label bounded; an overlong name keeps the suffix and ends with "…站".
  */
-export function stationLabelText(name: string): string {
+export function stationLabelText(name: string, appendSuffix = true): string {
   const trimmed = name.trim();
-  const display = trimmed.endsWith('站') ? trimmed : `${trimmed}站`;
+  const display = appendSuffix && !trimmed.endsWith('站') ? `${trimmed}站` : trimmed;
   if (display.length <= STATION_LABEL_MAX_CHARS) return display;
-  return `${display.slice(0, STATION_LABEL_MAX_CHARS - 2)}…站`;
+  return display.endsWith('站')
+    ? `${display.slice(0, STATION_LABEL_MAX_CHARS - 2)}…站`
+    : `${display.slice(0, STATION_LABEL_MAX_CHARS - 1)}…`;
+}
+
+/** 地图标签使用车站的 full_name；cnrail 设施名（所/段/场）不再追加“站”。 */
+export function stationLabelTextFor(station: Pick<Station, 'name' | 'full_name'>): string {
+  return stationLabelText(stationDisplayLabel(station), false);
 }
 
 /** Conservative text width so collision checks do not depend on canvas metrics. */
@@ -107,7 +116,7 @@ export function chooseStationLabels(
   if (maxLabels <= 0 || viewport.width <= 0 || viewport.height <= 0) return [];
   const ordered = [...candidates]
     .filter(candidate => Number.isFinite(candidate.x) && Number.isFinite(candidate.y) && candidate.width > 0)
-    .sort((a, b) => a.priority - b.priority || a.telecode.localeCompare(b.telecode));
+    .sort((a, b) => a.priority - b.priority || a.key.localeCompare(b.key));
   const accepted: string[] = [];
   const boxes: StationLabelRect[] = [];
   for (const candidate of ordered) {
@@ -115,7 +124,7 @@ export function chooseStationLabels(
     const rect = stationLabelRect(candidate);
     if (rect.right < 0 || rect.left > viewport.width || rect.bottom < 0 || rect.top > viewport.height) continue;
     if (boxes.some(box => overlaps(rect, box))) continue;
-    accepted.push(candidate.telecode);
+    accepted.push(candidate.key);
     boxes.push(rect);
   }
   return accepted;

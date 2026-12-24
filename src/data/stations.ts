@@ -10,6 +10,30 @@ interface StationDataset {
 /** Injectable so nested tools can resolve their own data path; main app uses fetchJson. */
 export type StationJsonFetcher = <T>(path: string) => Promise<T>;
 
+/** 线路数据版本对应的车站数据集：旧版/OSM 增强共用正式车站，cnrail 2.0 使用独立车站文件。 */
+export type StationDatasetSource = 'formal' | 'cnrail';
+
+const STATION_DATASET_FILES: Record<StationDatasetSource, string> = {
+  formal: 'stations.json',
+  cnrail: 'cnrail/stations.json',
+};
+
+/** 主键：cnrail 车站使用 kid；旧版正式数据回退到电报码。 */
+export function stationKey(station: Pick<Station, 'id' | 'telecode'>): string {
+  return station.id || station.telecode;
+}
+
+/**
+ * 车站的显示名称。正式数据已提供带“站”的 full_name；cnrail 2.0 也把原始
+ * 名称（含“所/段/场”等设施后缀）放在 full_name，不再统一追加“站”。
+ */
+export function stationDisplayLabel(station: Pick<Station, 'name' | 'full_name'>): string {
+  const fullName = station.full_name?.trim();
+  if (fullName) return fullName;
+  const name = station.name.trim();
+  return name.endsWith('站') ? name : `${name}站`;
+}
+
 const MUNICIPALITIES = new Set(['北京市', '上海市', '天津市', '重庆市']);
 
 /**
@@ -31,11 +55,19 @@ export class StationRepository {
   pending: PendingStation[] = [];
   private loaded = false;
 
-  constructor(private readonly loadJson: StationJsonFetcher = fetchJson) {}
+  constructor(
+    private readonly loadJson: StationJsonFetcher = fetchJson,
+    readonly dataset: StationDatasetSource = 'formal',
+  ) {}
+
+  /** 当前数据集在 data/ 下的相对路径。 */
+  get file(): string {
+    return STATION_DATASET_FILES[this.dataset];
+  }
 
   async load(): Promise<void> {
     if (this.loaded) return;
-    const data = await this.loadJson<StationDataset>('stations.json');
+    const data = await this.loadJson<StationDataset>(this.file);
     if (data.type !== 'station_dataset' || !Array.isArray(data.stations) || !Array.isArray(data.pending_stations)) {
       throw new Error('车站数据格式不正确');
     }
@@ -62,7 +94,7 @@ export class StationRepository {
       })
       .map((station) => ({ station, score: this.score(station, normalized) }))
       .filter((entry) => entry.score > 0)
-      .sort((a, b) => b.score - a.score || a.station.name.localeCompare(b.station.name, 'zh-CN'))
+      .sort((a, b) => b.score - a.score || a.station.name.localeCompare(b.station.name, 'zh-CN') || stationKey(a.station).localeCompare(stationKey(b.station)))
       .slice(0, limit)
       .map((entry) => entry.station);
   }

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { LonLat, StationDeparture } from '../types';
-import { stationDisplayName } from '../data/stationDeparture';
+import { stationDisplayLabel, stationKey } from '../data/stations';
 import { BASEMAPS, DEFAULT_DIALOG_MAP_TILES, type BasemapProvider, type DialogMapTileId } from '../map/basemap';
 import { BasemapTiles, drawMapBackground, drawNorthArrow, drawScaleBar } from '../map/canvasLayer';
 import { closestScreenPath, fitLonLatPaths, panViewBy, pinchView, pointAtPathFraction, screenOf, zoomViewAt, type MapView, type ScreenPath, type ScreenPoint } from '../map/junctionMap';
@@ -206,7 +206,7 @@ function drawStation(): void {
   ctx.fillStyle = '#d8ff62';
   ctx.fill();
 
-  const label = stationDisplayName(props.departure.station.name);
+  const label = stationDisplayLabel(props.departure.station);
   ctx.font = '600 10px "Noto Sans SC", system-ui, sans-serif';
   const width = ctx.measureText(label).width + 14;
   const x = Math.max(8, Math.min(size.value.width - width - 8, node.x + 13));
@@ -248,7 +248,8 @@ function draw(): void {
     const hovering = line.segmentId === hoverId.value;
     if (selected) continue;
     strokePath(path.points, 'rgba(3, 9, 5, .92)', hovering ? 6 : 3.6);
-    strokePath(path.points, hovering ? '#d9feff' : '#c7d3c1', hovering ? 3 : 1.35);
+    // cnrail 2.0 线路按类别着色；旧版数据没有 lineColor，继续使用中性灰。
+    strokePath(path.points, hovering ? '#ffffff' : (line.lineColor ?? '#c7d3c1'), hovering ? 3 : (line.lineClass ? 2.1 : 1.35));
   }
 
   const selectedIndex = props.departure.lines.findIndex(line => line.segmentId === props.selected);
@@ -429,7 +430,7 @@ function onKeyDown(event: KeyboardEvent): void {
 
 watch(() => props.selected, requestRender);
 watch(() => props.direction, requestRender);
-watch(() => props.departure.station.telecode, () => { hoverId.value = undefined; view = undefined; resetView(); });
+watch(() => stationKey(props.departure.station), () => { hoverId.value = undefined; view = undefined; resetView(); });
 watch(() => props.tiles, (next) => {
   if (next && next !== basemap.value) setBasemap(next);
 });
@@ -450,7 +451,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="host" class="station-map-host">
-    <canvas ref="canvas" class="station-map-canvas" role="img" tabindex="0" aria-label="车站周边线路图。点击线路选择始发线路；滚轮或双指缩放，拖动平移，加号减号按钮可缩放。灰色线路为车站附近国铁线路，绿色为已选线路。" @wheel.prevent="onWheel" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerCancel" @pointerleave="onPointerLeave" @keydown="onKeyDown" />
+    <canvas ref="canvas" class="station-map-canvas" role="img" tabindex="0" aria-label="车站周边线路图。点击线路选择始发线路；滚轮或双指缩放，拖动平移，加号减号按钮可缩放。绿色为已选线路；cnrail 2.0 数据下其他线路按线路类别着色。" @wheel.prevent="onWheel" @pointerdown="onPointerDown" @pointermove="onPointerMove" @pointerup="onPointerUp" @pointercancel="onPointerCancel" @pointerleave="onPointerLeave" @keydown="onKeyDown" />
     <div class="station-map-zoom" aria-label="地图缩放">
       <button aria-label="放大" title="放大" @click="zoomButton(1.5)">＋</button>
       <button aria-label="缩小" title="缩小" @click="zoomButton(1 / 1.5)">−</button>

@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { StationDeparture, StationDepartureLine } from '../types';
-import { lineBearing, stationDisplayName } from '../data/stationDeparture';
+import { lineBearing } from '../data/stationDeparture';
+import { cnrailLineClassInfo, cnrailLineClassName } from '../data/cnrailLines';
+import { stationDisplayLabel, stationKey, stationRegionLabel } from '../data/stations';
 import type { DialogMapTileId } from '../map/basemap';
 import { compassDirection } from '../utils/geo';
 import StationDepartureMap from './StationDepartureMap.vue';
@@ -13,6 +15,13 @@ const selected = ref<string>();
 const direction = ref<0 | 1 | -1>(0);
 const active = computed(() => props.departure.lines.find(line => line.segmentId === selected.value));
 const nearest = computed(() => props.departure.lines[0]);
+const stationMeta = computed(() => {
+  const station = props.departure.station;
+  return [station.categoryLabel, station.operatingBureau].filter(Boolean).join(' · ');
+});
+const lineClassLegend = computed(() => [...new Set(props.departure.lines.map(line => line.lineClass).filter((id): id is NonNullable<typeof id> => !!id))]
+  .map(id => cnrailLineClassInfo(id))
+  .filter((item): item is NonNullable<typeof item> => !!item));
 
 function displayName(line: StationDepartureLine): string {
   return line.name === '未命名铁路' ? '未命名线路' : line.name;
@@ -48,7 +57,7 @@ function onKeydown(event: KeyboardEvent): void {
   }
 }
 
-watch(() => props.departure.station.telecode, () => { selected.value = undefined; direction.value = 0; });
+watch(() => stationKey(props.departure.station), () => { selected.value = undefined; direction.value = 0; });
 
 onMounted(() => window.addEventListener('keydown', onKeydown));
 onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
@@ -63,7 +72,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
           <div class="departure-title-row">
             <h2 id="departure-title">选择始发线路与方向</h2>
             <p class="departure-station">
-              <b>{{ stationDisplayName(departure.station.name) }}</b> <span>{{ departure.station.telecode }}</span> · {{ departure.station.province }} {{ departure.station.city }}
+              <b>{{ stationDisplayLabel(departure.station) }}</b> <span>{{ departure.station.telecode || '—' }}</span> · {{ stationRegionLabel(departure.station) }}
+              <small v-if="stationMeta">{{ stationMeta }}</small>
             </p>
           </div>
         </div>
@@ -80,6 +90,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
             <span><i class="legend-node" />车站</span>
             <span><i class="legend-arrow">↑</i>运行方向</span>
           </div>
+          <div v-if="lineClassLegend.length" class="departure-line-classes" aria-label="cnrail 线路类别图例">
+            <span v-for="item in lineClassLegend" :key="item.id"><i :style="{ background: item.color }" />{{ item.name }}</span>
+          </div>
         </section>
 
         <aside class="departure-choice-panel" aria-label="始发线路与方向">
@@ -91,8 +104,8 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
               </div>
             </div>
             <div v-if="active" class="line-summary">
-              <strong>{{ displayName(active) }}</strong>
-              <p>距车站 {{ Math.round(active.distance) }} m · 区段长 {{ Math.round(active.segmentLength) }} m<span v-if="active.bridge"> · 桥</span><span v-if="active.tunnel"> · 隧</span></p>
+              <strong><i v-if="active.lineClass" class="line-class-dot" :style="{ background: active.lineColor }" />{{ displayName(active) }}<em v-if="active.lineClass">{{ cnrailLineClassName(active.lineClass) }}</em></strong>
+              <p>距车站 {{ Math.round(active.distance) }} m · 区段长 {{ Math.round(active.segmentLength) }} m<span v-if="active.lineTracks"> · {{ active.lineTracks === 2 ? '双线' : '单线' }}</span><span v-if="active.bridge"> · 桥</span><span v-if="active.tunnel"> · 隧</span></p>
             </div>
             <p v-else class="empty-selection">尚未选择线路</p>
           </section>
@@ -153,6 +166,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 .departure-station { min-width: 0; margin: 0; padding-left: 14px; border-left: 1px solid var(--line); color: var(--dialog-station-text); font-size: 17px; line-height: 1.4; }
 .departure-station b { color: var(--dialog-station-strong); font-size: 18px; font-weight: 600; }
 .departure-station span { margin: 0 5px; color: var(--accent); font-family: 'Barlow Condensed', sans-serif; font-size: 16px; letter-spacing: 1px; }
+.departure-station small { display: block; margin-top: 2px !important; color: var(--muted); font-size: 10px; line-height: 1.3; }
 .departure-close { width: 34px; height: 34px; flex-shrink: 0; border: 1px solid var(--line); background: transparent; color: var(--muted-strong); font-size: 22px; line-height: 1; }
 .departure-close:hover { border-color: var(--accent); color: var(--accent); }
 .departure-body { display: grid; flex: 1; grid-template-columns: minmax(0, 2.35fr) minmax(292px, .65fr); min-height: 0; }
@@ -165,6 +179,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 .departure-legend { display: flex; flex: 0 0 auto; flex-wrap: wrap; align-items: center; gap: 7px 15px; margin-top: 9px; color: var(--dialog-legend-text); font-size: 9px; }
 .departure-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
 .departure-legend i { display: inline-block; flex-shrink: 0; }
+.departure-line-classes { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 12px; margin-top: 6px; color: var(--dialog-legend-text); font-size: 9px; }
+.departure-line-classes span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.departure-line-classes i { display: inline-block; width: 13px; height: 3px; border-radius: 2px; flex-shrink: 0; }
 .legend-line { width: 17px; height: 2px; border-radius: 2px; }
 .legend-line.nearby { background: var(--legend-line); opacity: .7; }
 .legend-line.selected { height: 4px; background: var(--accent-bright); box-shadow: 0 0 7px var(--accent-glow); }
@@ -172,7 +189,9 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKeydown));
 .legend-arrow { color: var(--legend-arrow); font-size: 11px; font-style: normal; line-height: 1; }
 .departure-block { flex: 0 0 auto; }
 .line-summary { padding: 10px 11px; border: 1px solid var(--accent-line); background: var(--accent-faint); }
-.line-summary strong { display: block; color: var(--dialog-option-text); font-size: 12px; font-weight: 600; }
+.line-summary strong { display: flex; align-items: center; gap: 6px; color: var(--dialog-option-text); font-size: 12px; font-weight: 600; }
+.line-summary strong em { margin-left: auto; color: var(--dialog-option-meta); font-size: 9px; font-style: normal; font-weight: 400; }
+.line-class-dot { display: inline-block; width: 8px; height: 8px; flex-shrink: 0; border-radius: 50%; }
 .line-summary p { margin: 4px 0 0; color: var(--dialog-option-meta); font-size: 9px; }
 .empty-selection { margin: 0; padding: 12px; border: 1px dashed var(--line); color: var(--dialog-section-sub); font-size: 10px; text-align: center; }
 .direction-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }

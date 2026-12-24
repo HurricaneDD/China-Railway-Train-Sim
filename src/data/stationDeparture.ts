@@ -1,4 +1,5 @@
 import { APP_CONFIG } from '../config';
+import { cnrailLineColor } from './cnrailLines';
 import type { RailNetwork } from './railway';
 import type { LonLat, RailSegment, Station, StationDeparture, StationDepartureLine } from '../types';
 import { nearestOnSegment, pointAt } from '../utils/geo';
@@ -34,6 +35,9 @@ function toLine(segment: RailSegment, center: LonLat): StationDepartureLine | un
   return {
     segmentId: segment.id,
     name: segment.properties.name,
+    lineClass: segment.properties.cnrailClass,
+    lineColor: segment.properties.cnrailClass ? cnrailLineColor(segment.properties.cnrailClass) : undefined,
+    lineTracks: segment.properties.cnrailTracks,
     distance: snapped.distance,
     offset: snapped.offset,
     segmentLength: segment.length,

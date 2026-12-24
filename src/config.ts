@@ -155,15 +155,27 @@ export const APP_CONFIG = {
 export type SimulationSpeed = (typeof APP_CONFIG.simulation.speedOptions)[number];
 
 /**
- * 铁路线路数据版本：
+ * 线路与车站数据版本（“铁路数据版本”）：
  * - `formal`：正式分省 GeoJSON（`data/geojson/`），即旧版，默认；
- * - `enriched`：OSM 标签增强数据（`data/enriched/`），优先 FlatGeobuf，失败逐级回退。
- * 两者几何与要素顺序完全一致，仅属性多寡和加载格式不同。
+ * - `enriched`：OSM 标签增强数据（`data/enriched/`），优先 FlatGeobuf，失败逐级回退；
+ * - `cnrail`：cnrail 2.0 数据版本（`data/cnrail/`），追加 cnrail 线路分类/双线单线，
+ *   并把省界选站与驾驶周边车站切换到 cnrail 车站数据集。
+ * 三者几何与要素顺序完全一致，仅属性多寡、加载格式与车站数据集不同。
  */
-export type RailwayDataSource = 'formal' | 'enriched';
+export type RailwayDataSource = 'formal' | 'enriched' | 'cnrail';
+
+export const RAILWAY_DATA_SOURCE_OPTIONS = [
+  { id: 'formal', name: '旧版（默认）', description: '正式分省线路与 12306 车站资料' },
+  { id: 'enriched', name: '新版（OSM 增强）', description: 'OSM 标签增强线路，车站资料不变' },
+  { id: 'cnrail', name: '2.0（来自cnrail）', description: 'cnrail 2.0 线路分类与车站资料' },
+] as const satisfies ReadonlyArray<{ id: RailwayDataSource; name: string; description: string }>;
 
 export function isRailwayDataSource(value: unknown): value is RailwayDataSource {
-  return value === 'formal' || value === 'enriched';
+  return value === 'formal' || value === 'enriched' || value === 'cnrail';
+}
+
+export function railwayDataSourceName(source: RailwayDataSource): string {
+  return RAILWAY_DATA_SOURCE_OPTIONS.find((option) => option.id === source)?.name ?? source;
 }
 
 export const SETTINGS_VERSION = 2;
@@ -179,7 +191,7 @@ export interface GameSettings {
    * 同时用于“选择出发位置”页面的三维地图；弹窗内不再提供底图切换。
    */
   departureMapTiles: DialogMapTileId;
-  /** 铁路线路数据版本；默认旧版正式数据，新版需要 data/enriched/ 已部署。 */
+  /** 线路与车站数据版本；默认旧版正式数据，新版需要对应 data/enriched/ 或 data/cnrail/ 已部署。 */
   railwayData: RailwayDataSource;
   /** 界面主题：默认跟随系统，也可固定浅色/深色。 */
   theme: ThemeMode;

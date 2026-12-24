@@ -1,7 +1,7 @@
 import { APP_CONFIG, type RailwayDataSource, type SimulationSpeed } from '../config';
 import { parseElectrified, parseSpeedLimit, type Electrification, type SpeedLimit } from '../data/osmTags';
 import { RailwayRepository, type RailExit, type RailBoundary } from '../data/railway';
-import { StationRepository } from '../data/stations';
+import { StationRepository, type StationDatasetSource } from '../data/stations';
 import { neighboringProvinces } from '../data/province-neighbors';
 import type { GameSave, JunctionOption, JunctionRequest, LonLat, Reverser, RoutePoint, SavePosition, SnapResult, TrainState } from '../types';
 import { bearing, compassDirection, distance, pointAt } from '../utils/geo';
@@ -13,7 +13,7 @@ import { directionalNearestStations, type DirectionalStations } from './nearbySt
 
 export class GameSession {
   railway: RailwayRepository;
-  readonly stations = new StationRepository();
+  stations: StationRepository;
   readonly elevation = new ElevationService();
   train: TrainState = initialTrainState();
   steepGradeAssist = initialSteepGradeAssistState();
@@ -58,21 +58,34 @@ export class GameSession {
   private electrificationCache = new Map<string, Electrification>();
 
   constructor(options: { railwayData?: RailwayDataSource } = {}) {
-    this.railway = new RailwayRepository(undefined, undefined, { source: options.railwayData ?? 'formal' });
+    const source = options.railwayData ?? 'formal';
+    this.railway = new RailwayRepository(undefined, undefined, { source });
+    this.stations = new StationRepository(undefined, source === 'cnrail' ? 'cnrail' : 'formal');
   }
 
   /**
-   * 切换铁路线路数据版本（旧版正式数据 / 新版 OSM 增强）。会重建线路仓库并重新读取索引，
-   * 已加载省份、派生拓扑与限速缓存一并丢弃；驾驶中不允许切换，需先返回主菜单。
+   * 切换线路与车站数据版本（旧版正式数据 / OSM 增强 / cnrail 2.0）。
+   * 会重建线路仓库并重新读取索引；当版本要求不同车站数据集（cnrail 与
+   * 旧版/增强）时也重新加载车站。全部加载成功后才替换当前数据，驾驶中
+   * 不允许切换，需先返回主菜单。
    */
   async setRailwayDataSource(source: RailwayDataSource): Promise<boolean> {
     if (this.railway.source === source) return false;
     if (this.running) throw new Error('请先返回主菜单，再切换铁路数据版本');
     const next = new RailwayRepository(undefined, undefined, { source });
     await next.loadIndex();
+    const stationDataset: StationDatasetSource = source === 'cnrail' ? 'cnrail' : 'formal';
+    let nextStations = this.stations;
+    if (this.stations.dataset !== stationDataset) {
+      nextStations = new StationRepository(undefined, stationDataset);
+      await nextStations.load();
+    }
     this.railway = next;
+    this.stations = nextStations;
     this.speedLimitCache.clear();
     this.electrificationCache.clear();
+    this.stationCache = {};
+    this.stationCacheTime = -Infinity;
     return true;
   }
 

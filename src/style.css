@@ -123,6 +123,12 @@ select { min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-
 .step-number { color: var(--accent); font-family: 'Barlow Condensed', sans-serif; font-size: 12px; }
 .map-instruction strong { font-size: 12px; }
 .map-instruction p { margin: 5px 0 0; color: var(--muted); font-size: 10px; line-height: 1.7; }
+
+.line-class-legend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 14px; padding: 10px 12px; border: 1px solid var(--line); background: var(--surface-4); color: var(--muted); font-size: 10px; line-height: 1.5; }
+.line-class-legend strong { flex: 0 0 100%; color: var(--text-dim); font-size: 10px; font-weight: 600; letter-spacing: .2px; }
+.line-class-legend span { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.line-class-legend i { display: inline-block; width: 16px; height: 3px; flex-shrink: 0; border-radius: 2px; }
+.line-class-legend small { flex: 0 0 100%; color: var(--muted); font-size: 9px; line-height: 1.5; }
 .full-width { width: 100%; }
 .fine-print { display: block; margin-top: 8px; color: var(--muted); font-size: 9px; line-height: 1.7; }
 .map-select-banner { position: absolute; top: 24px; left: 50%; display: flex; align-items: center; gap: 10px; padding: 13px 18px; border: 1px solid var(--accent-line); background: var(--banner-bg); font-size: 12px; transform: translateX(-25%); }

@@ -10,7 +10,7 @@ import SettingsPanel from './components/SettingsPanel.vue';
 import StartMenu from './components/StartMenu.vue';
 import StationDepartureDialog from './components/StationDepartureDialog.vue';
 import TimeSettingsDialog from './components/TimeSettingsDialog.vue';
-import { APP_CONFIG, type GameSettings, type RailwayDataSource } from './config';
+import { APP_CONFIG, railwayDataSourceName, type GameSettings, type RailwayDataSource } from './config';
 import { HornAudio } from './core/audio';
 import { GameSession } from './core/session';
 import { loadSettings, saveSettings, saveStore, validateGameSave } from './core/storage';
@@ -35,6 +35,8 @@ const map = shallowRef<CesiumMap>();
 const cameraMode = ref<CameraMode>('cab');
 const mapReady = ref(false);
 const dataReady = ref(false);
+// 数据版本切换后递增，强制新游戏面板重新挂载并读取新的线路索引/车站数据集。
+const dataSourceKey = ref(0);
 const mapStatus = ref('');
 // 三维地图延迟到首次进入新游戏/读档时创建：主菜单不再构建 Cesium Viewer、场景与渲染循环。
 const mapMounted = ref(false);
@@ -278,11 +280,14 @@ let railwaySwitch: Promise<void> = Promise.resolve();
 async function applyRailwayDataSource(source: RailwayDataSource): Promise<void> {
   if (session.railway.source === source || session.running) return;
   await session.setRailwayDataSource(source);
+  dataSourceKey.value++;
+  // 旧版本正在查看的车站详情属于旧车站数据集，切换后关闭以免继续使用过期快照。
+  departure.value = null;
   if (screen.value === 'new') {
     resetProvinceView();
-    notify('已切换铁路数据版本，请重新选择省份');
+    notify(`已切换为「${railwayDataSourceName(source)}」，请重新选择省份`);
   } else {
-    notify(source === 'enriched' ? '已切换为新版铁路数据（OSM 标签增强）' : '已切换为旧版铁路数据');
+    notify(`已切换为「${railwayDataSourceName(source)}」`);
   }
 }
 
@@ -811,7 +816,7 @@ async function retryData(): Promise<void> {
     <StartMenu v-if="screen === 'menu'" :has-save="hasSave" :ready="ready" :background-hint="backgroundHint" @continue="continueGame" @new="newGame" @saves="openOverlay('saves')" @settings="openOverlay('settings')" />
     <div v-else-if="screen === 'new'" class="workspace">
 
-      <NewGamePanel v-if="!selectingMap" :stations="session.stations" :provinces="session.railway.provinces" :selected-province="selectedProvince" :busy="busy" @close="screen = 'menu'" @province="selectProvince" @reset-province="resetProvince" @station="startStation" @location="enableMapSelection" />
+      <NewGamePanel v-if="!selectingMap" :key="`new-game-${dataSourceKey}`" :stations="session.stations" :provinces="session.railway.provinces" :selected-province="selectedProvince" :busy="busy" :data-source="settings.railwayData" @close="screen = 'menu'" @province="selectProvince" @reset-province="resetProvince" @station="startStation" @location="enableMapSelection" />
       <div v-if="selectingMap" class="map-select-banner"><span class="pulse" />地图选点已启用 · 点击铁路附近位置或车站圆点<button @click="selectingMap = false">返回省份预览</button></div>
     </div>
     <DrivingHud v-else :session="session" :update-key="updateKey" :camera-range="settings.cameraRange" :camera-mode="cameraMode" :paused="userPaused" :clock-label="clockLabel" :clock-full="clockFull" :use-real-time="settings.timeUseRealTime" :day-night-cycle="settings.timeDayNight" @view="setCameraMode" @pause="userPaused = !userPaused" @help="showHelp = true" @parking="session.toggleParkingBrake()" @retry="session.retryBorder()" @menu="returnMenu" @save="quickSave" @saves="openOverlay('saves')" @settings="openOverlay('settings')" @reverser="changeReverser" @horn="(held) => held ? horn.start() : horn.stop()" @sand="triggerSand" @camera="(range) => { map?.setCameraRange(range); settings.cameraRange = Math.max(35, Math.min(900, range)); }" @speed="session.setSimulationSpeed($event)" @time-real="setUseRealTime" @time-cycle="setDayNightCycle" @time-settings="openTimeSettings" />

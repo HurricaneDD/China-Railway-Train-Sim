@@ -3,9 +3,10 @@ import {
   LabelStyle, NearFarScalar, SceneTransforms, VerticalOrigin, type Entity, type Viewer,
 } from 'cesium';
 import { APP_CONFIG } from '../config';
+import { stationKey } from '../data/stations';
 import type { LonLat, Station } from '../types';
 import { distance } from '../utils/geo';
-import { chooseStationLabels, nearbyStations, stationLabelText, stationLabelWidth, type StationScreenLabel } from './stationLabels';
+import { chooseStationLabels, nearbyStations, stationLabelTextFor, stationLabelWidth, type StationScreenLabel } from './stationLabels';
 
 type StationLabelMode = 'none' | 'overview' | 'driving';
 
@@ -99,9 +100,10 @@ export class StationLabelRenderer {
     const seen = new Set<string>();
     const result: Station[] = [];
     for (const station of stations) {
-      if (!station.telecode || seen.has(station.telecode)) continue;
+      const key = stationKey(station);
+      if (!key || seen.has(key)) continue;
       if (!Number.isFinite(station.longitude) || !Number.isFinite(station.latitude)) continue;
-      seen.add(station.telecode);
+      seen.add(key);
       result.push(station);
     }
     return result;
@@ -115,22 +117,24 @@ export class StationLabelRenderer {
   private refreshDrivingSet(center: LonLat, stations: readonly Station[]): void {
     const config = APP_CONFIG.stationLabels;
     const nearby = nearbyStations(stations, center, config.renderDistance, config.maxDrivingStations);
-    const next = new Set(nearby.map(entry => entry.station.telecode));
-    for (const [telecode, item] of this.entities) {
-      if (next.has(telecode)) continue;
+    const next = new Set(nearby.map(entry => stationKey(entry.station)));
+    for (const [key, item] of this.entities) {
+      if (next.has(key)) continue;
       this.viewer.entities.remove(item.entity);
-      this.entities.delete(telecode);
-      this.visible.delete(telecode);
+      this.entities.delete(key);
+      this.visible.delete(key);
     }
     for (const entry of nearby) {
-      if (!this.entities.has(entry.station.telecode)) this.addStation(entry.station, 'driving');
+      const key = stationKey(entry.station);
+      if (!this.entities.has(key)) this.addStation(entry.station, 'driving');
     }
     this.drivingCenter = { lon: center.lon, lat: center.lat };
   }
 
   private addStation(station: Station, mode: Exclude<StationLabelMode, 'none'>): void {
     const config = APP_CONFIG.stationLabels;
-    const text = stationLabelText(station.name);
+    const key = stationKey(station);
+    const text = stationLabelTextFor(station);
     // One shared fade band for the dot and the name. Using the same object
     // prevents the two primitives from drifting apart in future edits.
     const fadeBand = mode === 'driving'
@@ -140,7 +144,7 @@ export class StationLabelRenderer {
     // surface, so high-altitude stations no longer sink below the globe.
     const anchor = Cartographic.fromDegrees(station.longitude, station.latitude);
     const entity = this.viewer.entities.add({
-      id: `station-${station.telecode}`,
+      id: `station-${key}`,
       name: station.full_name,
       position: Cartesian3.fromRadians(anchor.longitude, anchor.latitude, config.markerHeight),
       point: {
@@ -181,7 +185,7 @@ export class StationLabelRenderer {
         } : {}),
       },
     });
-    this.entities.set(station.telecode, { station, entity, anchor, text });
+    this.entities.set(key, { station, entity, anchor, text });
   }
 
   private removeAll(): void {
@@ -218,7 +222,7 @@ export class StationLabelRenderer {
     const camera = this.viewer.camera;
     const config = APP_CONFIG.stationLabels;
     const candidates: StationScreenLabel[] = [];
-    for (const [telecode, item] of this.entities) {
+    for (const [key, item] of this.entities) {
       // Mirror the RELATIVE_TO_GROUND rendering height with the terrain tiles
       // that are currently loaded; falls back to the ellipsoid when unloaded.
       const terrainHeight = scene.globe.getHeight(item.anchor) ?? 0;
@@ -236,23 +240,23 @@ export class StationLabelRenderer {
         ? cameraDistance
         : Math.hypot(screen.x - width / 2, screen.y - height / 2);
       candidates.push({
-        telecode, text: item.text, x: screen.x, y: screen.y,
+        key, text: item.text, x: screen.x, y: screen.y,
         width: stationLabelWidth(item.text), priority,
       });
     }
     const shown = new Set(chooseStationLabels(candidates, { width, height }, config.maxVisibleLabels));
-    for (const [telecode, item] of this.entities) {
-      const shouldShow = shown.has(telecode);
-      if (this.visible.has(telecode) === shouldShow) continue;
+    for (const [key, item] of this.entities) {
+      const shouldShow = shown.has(key);
+      if (this.visible.has(key) === shouldShow) continue;
       item.entity.label!.show = new ConstantProperty(shouldShow);
-      if (shouldShow) this.visible.add(telecode);
-      else this.visible.delete(telecode);
+      if (shouldShow) this.visible.add(key);
+      else this.visible.delete(key);
     }
   }
 
   private hideAll(): void {
-    for (const telecode of this.visible) {
-      const item = this.entities.get(telecode);
+    for (const key of this.visible) {
+      const item = this.entities.get(key);
       if (item) item.entity.label!.show = new ConstantProperty(false);
     }
     this.visible.clear();
