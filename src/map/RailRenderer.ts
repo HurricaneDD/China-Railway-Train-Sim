@@ -4,7 +4,6 @@ import {
   PolylineGeometry, Primitive, PrimitiveType, type Viewer,
 } from 'cesium';
 import { APP_CONFIG } from '../config';
-import { cnrailLineColor } from '../data/cnrailLines';
 import type { ElevationService } from '../core/elevation';
 import type { LonLat, RailSegment } from '../types';
 import { offsetPoint, pointAt } from '../utils/geo';
@@ -45,11 +44,7 @@ export class RailRenderer {
         const shifted = offsetPoint(point, headings[index], side * APP_CONFIG.track.gauge / 2);
         return Cartesian3.fromDegrees(shifted.lon, shifted.lat, centerHeights[index]);
       }));
-      // cnrail 2.0 数据下按线路类别着色钢轨；旧版/增强版保持原钢轨灰。
-      const railColor = Color.fromCssColorString(segment.properties?.cnrailClass
-        ? cnrailLineColor(segment.properties.cnrailClass)
-        : '#828d86');
-      sides.forEach(positions => rails.push(this.polyline(positions, 1.1, railColor)));
+      sides.forEach(positions => rails.push(this.polyline(positions, 1.1, Color.fromCssColorString('#828d86'))));
       ballast.push(this.ballastRibbon(segment, headings, centerHeights));
     }
     if (generation !== this.generation) return;

@@ -1,4 +1,4 @@
-import { Event, type Viewer } from 'cesium';
+import { Color, Event, type Viewer } from 'cesium';
 import { describe, expect, it, vi } from 'vitest';
 import { RailRenderer } from '../src/map/RailRenderer';
 import type { ElevationService } from '../src/core/elevation';
@@ -51,6 +51,17 @@ describe('轨道异步替换', () => {
     hasHeight.mockReturnValue(false);
     await expect(renderer.render([segment])).rejects.toThrow('保留已有轨道');
     expect([...primitives]).toEqual(old);
+  });
+
+  it('驾驶钢轨保持原版灰色，不使用 cnrail 线路类别颜色', async () => {
+    const { renderer, primitives } = setup();
+    const colored = { ...segment, properties: { cnrailClass: 'hsr', cnrailTracks: 2 } } as RailSegment;
+    await renderer.render([colored]);
+    const railPrimitive = [...primitives][1] as unknown as { options: { geometryInstances: Array<{ attributes: { color: { value: Uint8Array } } }> } };
+    const instances = railPrimitive.options.geometryInstances;
+    const expected = Color.fromCssColorString('#828d86').toBytes();
+    expect(instances.length).toBeGreaterThan(0);
+    expect(instances.every(instance => JSON.stringify(Array.from(instance.attributes.color.value)) === JSON.stringify(expected))).toBe(true);
   });
 
   it('clear使进行中的旧请求失效，不会把已离开的线路重新画回来', async () => {
