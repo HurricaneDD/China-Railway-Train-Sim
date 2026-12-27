@@ -332,7 +332,7 @@ function onKeydown(event: KeyboardEvent, item: ProvinceMapItem): void {
           :class="{ selectable: item.selectable, disabled: !item.selectable, selected: item.info?.province === selected, hovered: hovered === item.adcode }"
           :tabindex="item.selectable ? 0 : -1"
           :role="item.selectable ? 'button' : 'img'"
-          :aria-label="item.selectable ? `${item.info?.province}，${item.stationCount} 个有坐标车站` : `${item.name}，暂无车站数据`"
+          :aria-label="item.selectable ? `${item.info?.province}，${item.stationCount} 个有坐标车站` : `${item.name}，暂无线路数据`"
           :aria-disabled="!item.selectable"
           @click="choose(item)"
           @pointerenter="enter(item, $event)"
@@ -375,7 +375,7 @@ function onKeydown(event: KeyboardEvent, item: ProvinceMapItem): void {
     <p v-if="hoveredItem" class="province-map-readout" aria-live="polite">
       <strong>{{ hoveredItem.info?.province ?? hoveredItem.name }}</strong>
       <span v-if="hoveredItem.selectable">{{ hoveredItem.stationCount }} 个有坐标车站</span>
-      <span v-else class="unavailable">暂无车站数据</span>
+      <span v-else class="unavailable">暂无线路数据</span>
     </p>
   </div>
 </template>

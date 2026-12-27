@@ -1,4 +1,4 @@
-# cnrail 2.0 数据版本（2.0（来自cnrail））
+# cnrail 2.0 仅车站设施（data/cnrail）
 
 - 来源网站：[中国铁路地图 cnrail](<https://cnrail.geogv.org/zhcn/>)，数据版本 `wtrans2-20261125`。
 - 抓取日期：2026-12-24T16:09:27+00:00。

@@ -31,10 +31,12 @@ function cnFeature() {
 describe('cnrail 2.0 数据版本', () => {
   it('在设置选项中提供友好名称且保留旧版本', () => {
     expect(isRailwayDataSource('cnrail')).toBe(true);
+    expect(isRailwayDataSource('cnrailFull')).toBe(true);
     expect(isRailwayDataSource('formal')).toBe(true);
     expect(isRailwayDataSource('enriched')).toBe(true);
     expect(isRailwayDataSource('future')).toBe(false);
-    expect(railwayDataSourceName('cnrail')).toBe('2.0（来自cnrail）');
+    expect(railwayDataSourceName('cnrail')).toBe('2.0 仅车站设施');
+    expect(railwayDataSourceName('cnrailFull')).toBe('2.0 (cnrail)');
   });
 
   it('线路分类定义覆盖六类且颜色/宽度可用', () => {

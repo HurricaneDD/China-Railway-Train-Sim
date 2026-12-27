@@ -562,25 +562,49 @@ export class RailwayRepository {
     this.provinces = data.provinces;
     if (this.source === 'enriched') await this.mergeSourceIndex('enriched/provinces_index.json');
     else if (this.source === 'cnrail') await this.mergeSourceIndex('cnrail/provinces_index.json');
+    else if (this.source === 'cnrailFull') await this.mergeSourceIndex('cnrail-full/provinces_index.json');
     this.indexLoaded = true;
   }
 
   /**
-   * 可选数据版本索引：用 `enriched/provinces_index.json` 或
-   * `cnrail/provinces_index.json` 把分省来源指向对应目录，原正式路径留作
-   * fallbackFile。索引缺失或格式异常时静默保持旧版，不算错误。
+   * 可选数据版本索引：用 `enriched/provinces_index.json`、`cnrail/provinces_index.json`
+   * 或 `cnrail-full/provinces_index.json` 把分省来源指向对应目录，原正式路径留作
+   * fallbackFile。索引允许追加正式数据没有的省级条目（当前 cnrail 瓦片源不含台湾 rail 图层，
+   * 这份能力保留给未来数据；其余版本仍只覆盖已有条目。索引缺失或格式异常时静默
+   * 保持旧版，不算错误。
    */
   private async mergeSourceIndex(indexPath: string): Promise<void> {
     try {
-      const overlay = await this.loadJson<{ provinces?: Array<{ adcode?: unknown; file?: unknown }> }>(indexPath);
+      const overlay = await this.loadJson<{ provinces?: Array<Record<string, unknown>> }>(indexPath);
       if (!Array.isArray(overlay.provinces)) return;
       const byAdcode = new Map(this.provinces.map((province) => [province.adcode, province]));
       for (const entry of overlay.provinces) {
         if (typeof entry.adcode !== 'string' || typeof entry.file !== 'string' || !entry.file) continue;
-        const province = byAdcode.get(entry.adcode);
-        if (!province || province.file === entry.file) continue;
-        province.fallbackFile = province.file;
-        province.file = entry.file;
+        let province = byAdcode.get(entry.adcode);
+        if (!province) {
+          // 正式数据缺台湾省；允许 overlay 追加正式索引中不存在的省级条目（当前数据未使用）。
+          if (typeof entry.province !== 'string' || !entry.province || typeof entry.short_name !== 'string') continue;
+          province = {
+            adcode: entry.adcode,
+            province: entry.province,
+            short_name: entry.short_name,
+            type: typeof entry.type === 'string' ? entry.type : '省',
+            file: entry.file,
+            feature_count: typeof entry.feature_count === 'number' ? entry.feature_count : 0,
+            point_count: typeof entry.point_count === 'number' ? entry.point_count : 0,
+            size_bytes: typeof entry.size_bytes === 'number' ? entry.size_bytes : 0,
+          };
+          this.provinces.push(province);
+          byAdcode.set(entry.adcode, province);
+          continue;
+        }
+        if (province.file !== entry.file) {
+          province.fallbackFile = province.file;
+          province.file = entry.file;
+        }
+        if (typeof entry.feature_count === 'number') province.feature_count = entry.feature_count;
+        if (typeof entry.point_count === 'number') province.point_count = entry.point_count;
+        if (typeof entry.size_bytes === 'number') province.size_bytes = entry.size_bytes;
       }
     } catch {
       // 可选索引不存在（未生成或部署未包含）时保持正式数据路径。

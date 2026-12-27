@@ -1,5 +1,5 @@
 /**
- * cnrail 2.0 线路分类（线路数据版本“2.0（来自cnrail）”）共用的展示定义。
+ * cnrail 2.0 线路分类（“2.0 仅车站设施”与“2.0 (cnrail)”共用）的展示定义。
  *
  * 分类 ID 与 data/cnrail/geojson 中每条线路要素的 `cnrail_class` 字段、
  * data/cnrail/lines.json 的派生类别保持一致。颜色采用 cnrail 地图图例的

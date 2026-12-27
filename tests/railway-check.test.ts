@@ -59,16 +59,18 @@ describe('线路人工检查诊断', () => {
 });
 
 describe('线路检查数据类型', () => {
-  it('默认检查 2.0，并列出三种可选数据源', () => {
-    expect(DEFAULT_INSPECTOR_DATA_SOURCE).toBe('cnrail');
-    expect(INSPECTOR_DATA_SOURCE_OPTIONS.map(option => option.id)).toEqual(['cnrail', 'enriched', 'formal']);
-    expect(inspectorDataSourceLabel('cnrail')).toBe('2.0（来自cnrail）');
-    expect(INSPECTOR_DATA_SOURCE_OPTIONS[0]).toMatchObject({ id: 'cnrail', name: '2.0（来自cnrail）' });
+  it('默认检查完整的 2.0 (cnrail)，并列出四种可选数据源', () => {
+    expect(DEFAULT_INSPECTOR_DATA_SOURCE).toBe('cnrailFull');
+    expect(INSPECTOR_DATA_SOURCE_OPTIONS.map(option => option.id)).toEqual(['cnrailFull', 'cnrail', 'enriched', 'formal']);
+    expect(inspectorDataSourceLabel('cnrailFull')).toBe('2.0 (cnrail)');
+    expect(inspectorDataSourceLabel('cnrail')).toBe('2.0 仅车站设施');
+    expect(INSPECTOR_DATA_SOURCE_OPTIONS[0]).toMatchObject({ id: 'cnrailFull', name: '2.0 (cnrail)' });
     expect(INSPECTOR_DATA_SOURCE_OPTIONS.every(option => option.description)).toBe(true);
   });
 
-  it('仅 2.0 使用 cnrail 车站/设施数据集', () => {
+  it('两种 cnrail 2.0 类型都使用 cnrail 车站/设施数据集', () => {
     expect(stationDatasetForRailwaySource('cnrail')).toBe('cnrail');
+    expect(stationDatasetForRailwaySource('cnrailFull')).toBe('cnrail');
     expect(stationDatasetForRailwaySource('enriched')).toBe('formal');
     expect(stationDatasetForRailwaySource('formal')).toBe('formal');
   });

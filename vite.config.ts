@@ -12,6 +12,9 @@ function railwayData(): Plugin {
     // cnrail 2.0：只复制成品数据，抓取缓存（data/cnrail/cache）不进入运行包。
     'cnrail/geojson', 'cnrail/stations.json', 'cnrail/lines.json',
     'cnrail/station_connections.json', 'cnrail/provinces_index.json', 'cnrail/README.md',
+    // 2.0 (cnrail)：在 cnrail 基础上增量补齐线路的完整线路 GeoJSON 与索引。
+    'cnrail-full/geojson', 'cnrail-full/provinces_index.json', 'cnrail-full/README.md',
+    'cnrail-full/lines.json', 'cnrail-full/station_connections.json', 'cnrail-full/incremental_manifest.json',
   ];
   return {
     name: 'railway-data',

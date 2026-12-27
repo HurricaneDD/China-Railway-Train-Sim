@@ -577,7 +577,7 @@ def facility_id(name, icon, lon, lat):
 def write_readme(path: Path, stats, transform, site_info):
     counts = stats['class_counts']
     lines = [
-        '# cnrail 2.0 数据版本（2.0（来自cnrail））',
+        '# cnrail 2.0 仅车站设施（data/cnrail）',
         '',
         '- 来源网站：[中国铁路地图 cnrail](<https://cnrail.geogv.org/zhcn/>)，数据版本 `' + SITE_DATA_VERSION + '`。',
         '- 抓取日期：' + stats['retrieved_at'] + '。',

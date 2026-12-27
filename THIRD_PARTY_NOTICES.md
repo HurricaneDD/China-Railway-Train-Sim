@@ -5,8 +5,11 @@
 - Source: <https://github.com/Supeset/China-GeoData>
 - Used files: `geojson/china_province_full.geojson` (province-level boundaries)
 - Usage: simplified and projected into `src/data/chinaProvinces.ts` for the
-  station-departure province picker. The data is used for display only and is
-  not used for distances, topology, station lookup or saves.
+  station-departure province picker; the unmodified province polygons are also
+  used by `data/scripts/build_cnrail_full_dataset.py` to clip incremental cnrail
+  line geometry to the 34 province-level divisions. The runtime display use is
+  for the picker only; the data is not used for distances, topology, station
+  lookup or saves.
 - License: MIT License, © 2025 圈集
 
 ```text
@@ -48,11 +51,18 @@ SOFTWARE.
   station categories, operators, telegraph codes, locations, line station sequences
   and per-station previous/next/destination relationships, plus vector-tile
   station/facility points. Imported data lives in `data/cnrail/` and is described in
-  [data/cnrail/README.md](data/cnrail/README.md).
+  [data/cnrail/README.md](data/cnrail/README.md). The incremental “2.0 (cnrail)”
+  line dataset lives in `data/cnrail-full/` and is described in
+  [data/cnrail-full/README.md](data/cnrail-full/README.md); its station dataset is
+  shared with `data/cnrail/`.
 - Geometry: the site exposes line geometry through vector tiles derived from
   OpenStreetMap. To preserve the simulator's existing precise topology and V1
-  segment IDs, the cnrail data version reuses the per-province OpenStreetMap
-  geometry and adds cnrail classification attributes.
+  segment IDs, the “2.0 仅车站设施” data version reuses the per-province
+  OpenStreetMap geometry and adds cnrail classification attributes. The
+  “2.0 (cnrail)” version copies those features unchanged and incrementally
+  appends missing named cnrail line features taken from z14 `rail` vector tiles,
+  transformed with the station-calibrated affine transform and clipped to the
+  34 province polygons; original feature order and segment IDs are preserved.
 - Station marker icons: cropped from the cnrail map sprite (`wtrans2-general-default-zhcn`)
   and stored under `media/station-icons/`; label colors/bold weights follow the same
   cnrail style. Used only for map display.

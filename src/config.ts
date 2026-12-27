@@ -163,20 +163,28 @@ export type SimulationSpeed = (typeof APP_CONFIG.simulation.speedOptions)[number
  * 线路与车站数据版本（“铁路数据版本”）：
  * - `formal`：正式分省 GeoJSON（`data/geojson/`），即旧版，默认；
  * - `enriched`：OSM 标签增强数据（`data/enriched/`），优先 FlatGeobuf，失败逐级回退；
- * - `cnrail`：cnrail 2.0 数据版本（`data/cnrail/`），追加 cnrail 线路分类/双线单线，
- *   并把省界选站与驾驶周边车站切换到 cnrail 车站数据集。
- * 三者几何与要素顺序完全一致，仅属性多寡、加载格式与车站数据集不同。
+ * - `cnrail`：2.0 仅车站设施（`data/cnrail/`），沿用原分省 OSM 线路几何，追加 cnrail 线路分类/双线单线，
+ *   并把省界选站与驾驶周边车站切换到 cnrail 车站/设施数据集；
+ * - `cnrailFull`：2.0 (cnrail)（`data/cnrail-full/`），在 `cnrail` 基础上增量补齐 cnrail 缺失线路几何，
+ *   同样使用 cnrail 车站/设施数据集。
+ * formal/enriched 的几何与要素顺序完全一致；cnrail 保留原几何，cnrailFull 只追加缺失线路。
  */
-export type RailwayDataSource = 'formal' | 'enriched' | 'cnrail';
+export type RailwayDataSource = 'formal' | 'enriched' | 'cnrail' | 'cnrailFull';
 
 export const RAILWAY_DATA_SOURCE_OPTIONS = [
   { id: 'formal', name: '旧版（默认）', description: '正式分省线路与 12306 车站资料' },
   { id: 'enriched', name: '新版（OSM 增强）', description: 'OSM 标签增强线路，车站资料不变' },
-  { id: 'cnrail', name: '2.0（来自cnrail）', description: 'cnrail 2.0 线路分类与车站资料' },
+  { id: 'cnrail', name: '2.0 仅车站设施', description: '原有分省线路几何 + cnrail 车站/设施资料' },
+  { id: 'cnrailFull', name: '2.0 (cnrail)', description: '增量补齐 cnrail 线路后的完整线路 + cnrail 车站/设施资料' },
 ] as const satisfies ReadonlyArray<{ id: RailwayDataSource; name: string; description: string }>;
 
 export function isRailwayDataSource(value: unknown): value is RailwayDataSource {
-  return value === 'formal' || value === 'enriched' || value === 'cnrail';
+  return value === 'formal' || value === 'enriched' || value === 'cnrail' || value === 'cnrailFull';
+}
+
+/** 两种 cnrail 2.0 数据类型都使用 cnrail 车站/设施数据集，并使用 cnrail 线路分类。 */
+export function isCnrailDataSource(source: RailwayDataSource): boolean {
+  return source === 'cnrail' || source === 'cnrailFull';
 }
 
 export function railwayDataSourceName(source: RailwayDataSource): string {

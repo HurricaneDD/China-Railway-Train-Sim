@@ -1,4 +1,4 @@
-import { APP_CONFIG, type RailwayDataSource, type SimulationSpeed } from '../config';
+import { APP_CONFIG, isCnrailDataSource, type RailwayDataSource, type SimulationSpeed } from '../config';
 import { parseElectrified, parseSpeedLimit, type Electrification, type SpeedLimit } from '../data/osmTags';
 import { RailwayRepository, type RailExit, type RailBoundary } from '../data/railway';
 import { StationRepository, type StationDatasetSource } from '../data/stations';
@@ -60,11 +60,11 @@ export class GameSession {
   constructor(options: { railwayData?: RailwayDataSource } = {}) {
     const source = options.railwayData ?? 'formal';
     this.railway = new RailwayRepository(undefined, undefined, { source });
-    this.stations = new StationRepository(undefined, source === 'cnrail' ? 'cnrail' : 'formal');
+    this.stations = new StationRepository(undefined, isCnrailDataSource(source) ? 'cnrail' : 'formal');
   }
 
   /**
-   * 切换线路与车站数据版本（旧版正式数据 / OSM 增强 / cnrail 2.0）。
+   * 切换线路与车站数据版本（旧版正式数据 / OSM 增强 / cnrail 2.0 两种类型）。
    * 会重建线路仓库并重新读取索引；当版本要求不同车站数据集（cnrail 与
    * 旧版/增强）时也重新加载车站。全部加载成功后才替换当前数据，驾驶中
    * 不允许切换，需先返回主菜单。
@@ -74,7 +74,7 @@ export class GameSession {
     if (this.running) throw new Error('请先返回主菜单，再切换铁路数据版本');
     const next = new RailwayRepository(undefined, undefined, { source });
     await next.loadIndex();
-    const stationDataset: StationDatasetSource = source === 'cnrail' ? 'cnrail' : 'formal';
+    const stationDataset: StationDatasetSource = isCnrailDataSource(source) ? 'cnrail' : 'formal';
     let nextStations = this.stations;
     if (this.stations.dataset !== stationDataset) {
       nextStations = new StationRepository(undefined, stationDataset);

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
 import { stationKey, stationRegionLabel, type StationRepository } from '../data/stations';
-import type { RailwayDataSource } from '../config';
+import { isCnrailDataSource, type RailwayDataSource } from '../config';
 import { CNRAIL_LINE_CLASSES } from '../data/cnrailLines';
 import ProvinceMap from './ProvinceMap.vue';
 import type { ProvinceInfo, Station, StationResult } from '../types';
@@ -99,7 +99,7 @@ function choose(station: StationResult): void {
       <div v-else class="panel-body map-picker">
         <div class="map-instruction ready">
           <span class="step-number">01</span>
-          <div><strong>{{ selectedProvince }}地图预览</strong><p>{{ dataSource === 'cnrail' ? '彩色线条为该省国铁区段（颜色对应线路类别，双线略宽），圆点为有坐标车站，可自由缩放平移查看。' : '黄绿色线条为该省国铁区段，圆点为有坐标车站，可自由缩放平移查看。' }}</p></div>
+          <div><strong>{{ selectedProvince }}地图预览</strong><p>{{ isCnrailDataSource(dataSource) ? '彩色线条为该省国铁区段（颜色对应线路类别，双线略宽），圆点为有坐标车站，可自由缩放平移查看。' : '黄绿色线条为该省国铁区段，圆点为有坐标车站，可自由缩放平移查看。' }}</p></div>
         </div>
         <div class="map-instruction">
           <span class="step-number">02</span>
@@ -107,7 +107,7 @@ function choose(station: StationResult): void {
         </div>
         <button class="button button-primary full-width" :disabled="busy" @click="$emit('location')">{{ busy ? '正在处理线路数据…' : '收起面板 · 全屏地图选点' }}</button>
         <p class="fine-print">最大吸附距离 5 km，超出会明确失败并保留在预览。无坐标车站及非国铁线路不会作为出生点。</p>
-        <div v-if="dataSource === 'cnrail'" class="line-class-legend">
+        <div v-if="isCnrailDataSource(dataSource)" class="line-class-legend">
           <strong>cnrail 2.0 线路类别</strong>
           <span v-for="item in CNRAIL_LINE_CLASSES" :key="item.id"><i :style="{ background: item.color }" />{{ item.name }}</span>
           <small>双线比单线略宽；几何沿用现有分省区段，分类与双线/单线信息来自 cnrail 2.0。</small>

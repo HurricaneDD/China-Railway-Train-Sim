@@ -105,6 +105,47 @@ describe('铁路数据版本加载链', () => {
     expect(segment?.properties.electrified).toBeUndefined();
   });
 
+  it('2.0 (cnrail) 合并完整索引、更新计数并允许追加省级条目', async () => {
+    const fullIndex = {
+      type: 'province_index',
+      provinces: [
+        {
+          adcode: ADCODE, province: '北京市', short_name: '北京', type: '直辖市',
+          file: 'cnrail-full/geojson/110000-北京市.geojson',
+          feature_count: 10, point_count: 20, size_bytes: 999,
+        },
+        {
+          adcode: '710000', province: '台湾省', short_name: '台湾', type: '省',
+          file: 'cnrail-full/geojson/710000-台湾省.geojson',
+          feature_count: 2, point_count: 4, size_bytes: 500,
+        },
+      ],
+    };
+    const json = jsonFetcher({
+      'provinces_index.json': formalIndex(),
+      'cnrail-full/provinces_index.json': fullIndex,
+    });
+    const binary = binaryFetcher({});
+    const repository = new RailwayRepository(json.fetcher, binary.fetcher, { source: 'cnrailFull' });
+
+    await repository.loadIndex();
+
+    expect(repository.source).toBe('cnrailFull');
+    expect(repository.provinces).toHaveLength(2);
+    expect(repository.provinces[0]).toMatchObject({
+      file: 'cnrail-full/geojson/110000-北京市.geojson',
+      fallbackFile: FORMAL_FILE,
+      feature_count: 10,
+      point_count: 20,
+      size_bytes: 999,
+    });
+    expect(repository.provinces[1]).toMatchObject({
+      adcode: '710000', province: '台湾省', file: 'cnrail-full/geojson/710000-台湾省.geojson',
+      feature_count: 2,
+    });
+    expect(json.calls).toEqual(['provinces_index.json', 'cnrail-full/provinces_index.json']);
+  });
+
   it('新版优先加载 FlatGeobuf，并解析限速/电气化标签', async () => {
     const json = jsonFetcher({ 'provinces_index.json': formalIndex(), 'enriched/provinces_index.json': enrichedIndex });
     const binary = binaryFetcher({
