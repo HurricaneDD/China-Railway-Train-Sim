@@ -28,7 +28,7 @@ const session = new GameSession({ railwayData: settings.value.railwayData });
 const horn = new HornAudio();
 const screen = ref<'menu' | 'new' | 'driving'>('menu');
 const overlay = ref<'saves' | 'settings' | null>(null);
-// “选择出发位置/车站选择”页面使用开发者选项里的独立底图设置；离开该页面后恢复全局三维地图瓦片。
+// “选择出发位置/车站选择”页面使用“选站界面瓦片”；离开该页面后恢复“游戏内地景瓦片”。
 const mapTilesForScreen = computed(() => screen.value === 'new' ? settings.value.departureMapTiles : settings.value.mapTiles);
 // Cesium maintains identity-sensitive object graphs; keep them outside deep reactivity.
 const map = shallowRef<CesiumMap>();
@@ -657,8 +657,9 @@ async function returnMenu(): Promise<void> {
 function changeSettings(value: GameSettings): void {
   const themeChanged = value.theme !== settings.value.theme;
   const dataSourceChanged = value.railwayData !== settings.value.railwayData;
-  const tilesChanged = value.mapTiles !== settings.value.mapTiles || value.departureMapTiles !== settings.value.departureMapTiles;
-  if (tilesChanged) map.value?.setMapTiles(screen.value === 'new' ? value.departureMapTiles : value.mapTiles);
+  const nextScreenTiles = screen.value === 'new' ? value.departureMapTiles : value.mapTiles;
+  const previousScreenTiles = screen.value === 'new' ? settings.value.departureMapTiles : settings.value.mapTiles;
+  if (nextScreenTiles !== previousScreenTiles) map.value?.setMapTiles(nextScreenTiles);
   settings.value = value;
   // 主题切换立即生效，不需要重新加载；同一次设置变更同时持久化到 localStorage。
   if (themeChanged) applyThemeFromSettings();
@@ -821,7 +822,7 @@ async function retryData(): Promise<void> {
     </div>
     <DrivingHud v-else :session="session" :update-key="updateKey" :camera-range="settings.cameraRange" :camera-mode="cameraMode" :paused="userPaused" :clock-label="clockLabel" :clock-full="clockFull" :use-real-time="settings.timeUseRealTime" :day-night-cycle="settings.timeDayNight" @view="setCameraMode" @pause="userPaused = !userPaused" @help="showHelp = true" @parking="session.toggleParkingBrake()" @retry="session.retryBorder()" @menu="returnMenu" @save="quickSave" @saves="openOverlay('saves')" @settings="openOverlay('settings')" @reverser="changeReverser" @horn="(held) => held ? horn.start() : horn.stop()" @sand="triggerSand" @camera="(range) => { map?.setCameraRange(range); settings.cameraRange = Math.max(35, Math.min(900, range)); }" @speed="session.setSimulationSpeed($event)" @time-real="setUseRealTime" @time-cycle="setDayNightCycle" @time-settings="openTimeSettings" />
     <StationDepartureDialog v-if="departure" :departure="departure" :busy="busy" :tiles="settings.departureMapTiles" @close="closeDeparture" @depart="departFromStation" />
-    <JunctionDialog v-if="session.junction && !showHelp && !userPaused && !overlay" :junction="session.junction" :tiles="settings.departureMapTiles" @choose="(id) => session.chooseJunction(id)" />
+    <JunctionDialog v-if="session.junction && !showHelp && !userPaused && !overlay" :junction="session.junction" :tiles="settings.junctionMapTiles" @choose="(id) => session.chooseJunction(id)" />
     <div v-if="screen === 'driving' && showHelp" class="modal-backdrop">
       <section class="panel help-panel" role="dialog" aria-modal="true" aria-labelledby="help-title">
         <p class="eyebrow">FREE DRIVE / 全国自由驾驶 DEMO</p>

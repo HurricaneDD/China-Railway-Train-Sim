@@ -1,5 +1,5 @@
 import type { ThemeMode } from './core/theme';
-import { DEFAULT_DIALOG_MAP_TILES, DEFAULT_MAP_TILES, type DialogMapTileId, type MapTileId } from './map/basemap';
+import { DEFAULT_DIALOG_MAP_TILES, DEFAULT_JUNCTION_MAP_TILES, DEFAULT_MAP_TILES, type DialogMapTileId, type MapTileId } from './map/basemap';
 
 export const APP_CONFIG = {
   cesiumIonToken: 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJqdGkiOiJlNzJjNDgxMS0wNGIxLTQwMmYtODYzMy03ODQ3Njg4Y2FlYzQiLCJpZCI6Mzk3MjkzLCJpYXQiOjE3NzI1NDc1NDN9.MTjRT7M805SQ81Q0dNgYhenCD-I4SOl3nAbFJOz0Dpg',
@@ -37,6 +37,11 @@ export const APP_CONFIG = {
     labelUpdateIntervalMs: 200,
     fontSize: 16,
     labelHeight: 26,
+    /**
+     * 低级别灰色小型站只在相机高度不超过此值（约市级缩放）时显示；
+     * 省级概览/全国视角隐藏其图标和站名，避免大量灰点遮挡线路。
+     */
+    detailMaxCameraHeight: 35_000,
     labelOffsetY: 12,
     /** 站点显示高度（米，相对地形表面）；同时供标签屏幕投影使用。 */
     markerHeight: 30,
@@ -186,11 +191,10 @@ export interface GameSettings {
   cameraRange: number;
   renderRadius: number;
   mapTiles: MapTileId;
-  /**
-   * “选择始发线路与方向”与“过道岔选择方向”两个弹窗共用的二维底图（默认高德卫星带路网），
-   * 同时用于“选择出发位置”页面的三维地图；弹窗内不再提供底图切换。
-   */
+  /** 选站界面瓦片：同时用于“选择出发位置”三维页与“选择始发线路与方向”二维弹窗。 */
   departureMapTiles: DialogMapTileId;
+  /** 道岔界面瓦片：仅用于“过道岔选择方向”二维弹窗。 */
+  junctionMapTiles: DialogMapTileId;
   /** 线路与车站数据版本；默认旧版正式数据，新版需要对应 data/enriched/ 或 data/cnrail/ 已部署。 */
   railwayData: RailwayDataSource;
   /** 界面主题：默认跟随系统，也可固定浅色/深色。 */
@@ -212,6 +216,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   renderRadius: APP_CONFIG.data.renderRadius,
   mapTiles: DEFAULT_MAP_TILES,
   departureMapTiles: DEFAULT_DIALOG_MAP_TILES,
+  junctionMapTiles: DEFAULT_JUNCTION_MAP_TILES,
   // 旧版正式数据保持默认，避免未部署增强数据的构建或离线副本加载失败。
   railwayData: 'formal',
   theme: 'system',

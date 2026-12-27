@@ -1,6 +1,6 @@
 # 线路人工检查（dev/railway-check）
 
-这是一个独立的线路拓扑人工检查页，用于分省核对当前运行数据中的正线断点、被过滤的端点连接和桥隧/层级过渡。它只读取 `data/` 下的正式分省 GeoJSON，不修改原始数据、不生成存档，也不参与驾驶。
+这是一个独立的线路拓扑人工检查页，用于分省核对线路数据中的正线断点、被过滤的端点连接和桥隧/层级过渡。页面可切换旧版正式、OSM 增强和 2.0（来自cnrail）三种线路数据类型，**默认检查 2.0**；只读取 `data/`，不修改原始数据、不生成存档，也不参与驾驶。
 
 ## 打开方式
 
@@ -16,6 +16,22 @@ npm run dev
 
 生产构建会把页面输出到 `dist/dev/railway-check/index.html`。该页面不加载 Cesium；`vite.config.ts` 中的 `railway-check-html` 插件会移除 Cesium 插件注入到该嵌套页面的静态标签，避免相对路径 404。
 
+## 线路数据类型
+
+页面顶部“线路数据类型”下拉提供与主应用一致的三套数据：
+
+| 值 | 页面名称 | 线路文件 | 车站/设施文件 |
+|---|---|---|---|
+| `cnrail` | **2.0（来自cnrail）**，默认 | `data/cnrail/geojson/<adcode>-<省份>.geojson` | `data/cnrail/stations.json`（9,241 条，含设施） |
+| `enriched` | 新版（OSM 增强） | `data/enriched/fgb/`（优先），失败回退 `data/enriched/geojson/` 和正式文件 | `data/stations.json`（2,879 条） |
+| `formal` | 旧版（正式分省） | `data/geojson/<adcode>-<省份>.geojson` | `data/stations.json`（2,879 条） |
+
+- 每次打开检查页都默认选中 2.0；不读取主应用的 `railwayData` 设置，避免检查页被主应用的“默认旧版”影响。检查页也不把选择写回主应用设置或 `localStorage`。
+- 切换类型会重建 `RailwayRepository`/`RailNetwork` 和 `StationRepository`，清空已加载省份、派生拓扑缓存、断点、选中项和当前车站；随后重新加载当前省份。切换后不继承上一类型已加载的邻省，只有重新勾选“加载相邻省份”才会加载。
+- 增强类型通过注入的 `BinaryFetcher` 读取 `data/enriched/fgb/`，与主应用加载链一致；FGB 失败时由仓库逐级回退到增强/正式 GeoJSON。
+- 三种类型的线路几何、要素顺序和派生区段 ID 相同，因此同一省份的断点数通常相同；类型差异主要体现在 cnrail 线路分类/车站资料、增强 OSM 标签和站点数量。
+- 导出 JSON 增加 `dataSource`、`dataSourceName`、`stationDataset` 字段，文件名带类型后缀（如 `railway-check-320000-cnrail.json`）。
+
 ## 底图、坐标系与车站
 
 检查页提供两种高德底图：
@@ -29,14 +45,14 @@ npm run dev
 
 地图使用高对比度配色：普通线路荧光黄绿、桥梁青蓝、隧道紫色，并加深色描边；断点使用高饱和红/橙/灰填充、白色内圈和黑色外圈；底图叠暗色遮罩。颜色只影响显示，不参与数据或拓扑判断。
 
-车站来自 `data/stations.json`，只使用有有效经纬度的记录。当瓦片级别达到 **12 级**时，地图会绘制车站标记和站名，并做简单的标签防重叠；更低缩放级别不显示车站，避免省域视图被标签淹没。车站数据加载失败时，线路和断点检查仍可继续。“车站标注”复选框可随时关闭。
+车站来自当前线路数据类型对应的车站/设施数据集，只使用有有效经纬度的记录。当瓦片级别达到 **12 级**时，地图会绘制车站标记和站名，并做简单的标签防重叠；更低缩放级别不显示车站，避免省域视图被标签淹没。车站数据加载失败时，线路和断点检查仍可继续。“车站标注”复选框可随时关闭。2.0 的 9,241 条记录含设施、线路所等 POI；只有瓦片级别达到 12 级、放大到站场尺度后才显示标记和站名。
 
-底图源和投影工具由主应用道岔配线图与检查页共用：`src/map/basemap.ts` 定义高德等瓦片源与坐标系元数据，`src/utils/mercator.ts` 定义投影和瓦片级别；本目录下的同名文件只保留为兼容导出。`stationLabels.ts` 负责车站显示坐标、站名截断和缩放阈值，`src/data/stations.ts` 通过注入的 `StationJsonFetcher` 读取嵌套页面所需的 `../../data/stations.json`。
+底图源和投影工具由主应用道岔配线图与检查页共用：`src/map/basemap.ts` 定义高德等瓦片源与坐标系元数据，`src/utils/mercator.ts` 定义投影和瓦片级别；本目录下的同名文件只保留为兼容导出。`stationLabels.ts` 负责车站显示坐标、站名截断和缩放阈值，`src/data/stations.ts` 通过注入的 `StationJsonFetcher` 读取嵌套页面所需的 `../../data/stations.json` 或 `../../data/cnrail/stations.json`。
 
 ## 数据与计算
 
-- 省份列表来自 `data/provinces_index.json`，线路来自对应的 `data/geojson/<adcode>-<省份>.geojson`。
-- 页面通过注入 `RailwayRepository` 的 `JsonFetcher` 读取 `../../data/`，适配开发服务器和 GitHub Pages 的嵌套路径。
+- 省份列表来自 `data/provinces_index.json`；线路与索引按顶部选中的线路数据类型合并对应目录（见“线路数据类型”），车站同样跟随所选类型。
+- 页面通过注入 `RailwayRepository` 的 `JsonFetcher`/`BinaryFetcher` 读取 `../../data/`，适配开发服务器和 GitHub Pages 的嵌套路径。
 - 拓扑规则与驾驶会话共用 `src/data/railway.ts`：原始 part 独立、2 m 端点节点、0.25 m 连接容差、0.25 m/35° 桥隧过渡限制。
 - 共享原始端点（间隙 < 0.01 m）存在桥隧或 `layer` 标签差异时，只要转角不超过 35°，仍按几何连续性保留为可行驶候选，并标记为“不确定”。这是 2026-11-02 修复正线误断的核心规则。
 - 桥隧识别仅依据原始属性：`bridge === 'T'` 为桥，`tunnel === 'T'` 为隧；`'F'`、缺失或其他值都不算。它不是结构检测，也不使用 DEM 或几何形态分类。
@@ -51,7 +67,7 @@ npm run dev
 
 ## 人工检查流程
 
-1. 选择省份，加载当前原始数据。
+1. 选择线路数据类型和省份，加载当前数据。
 2. 先看“重点”列表和红色断点；选中后查看来路、候选、间隙、角度、桥隧/层级标签。
 3. 必要时勾选“加载相邻省份”，复核省界断点；已加载数据在本次会话内保留。
 4. 开启“显示被过滤连接”查看被拒绝的几何连接；导出本省 JSON 作为修复线索。
@@ -64,4 +80,4 @@ npm test
 npm run build
 ```
 
-`tests/railway-check.test.ts` 覆盖共享端点桥隧/层级过渡、0.55 m 间隙断点识别和孤立端点分类；`tests/mercator.test.ts` 覆盖 WGS84/Web Mercator 往返、瓦片层级和高德底图 URL；`tests/station-labels.test.ts` 覆盖车站 GCJ-02 显示配准、WGS84 无偏移、站名截断和 12 级显示阈值。页面已在开发服务器和无 Cesium 的生产构建中实际加载；完整浏览器驾驶验收仍以主应用为准。
+`tests/railway-check.test.ts` 覆盖共享端点桥隧/层级过渡、0.55 m 间隙断点识别、孤立端点分类，以及检查页默认 2.0 和车站数据集映射；`tests/mercator.test.ts` 覆盖 WGS84/Web Mercator 往返、瓦片层级和高德底图 URL；`tests/station-labels.test.ts` 覆盖车站 GCJ-02 显示配准、WGS84 无偏移、站名截断和 12 级显示阈值。页面已在开发服务器和无 Cesium 的生产构建中实际加载；完整浏览器驾驶验收仍以主应用为准。

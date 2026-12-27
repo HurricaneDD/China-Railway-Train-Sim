@@ -88,7 +88,7 @@ describe('地图瓦片设置迁移', () => {
 
   it('旧设置没有车站选择底图时默认高德卫星带路网', () => {
     vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ sound: false }), setItem: vi.fn() });
-    expect(loadSettings()).toMatchObject({ sound: false, departureMapTiles: 'amap-hybrid' });
+    expect(loadSettings()).toMatchObject({ sound: false, departureMapTiles: 'amap-hybrid', junctionMapTiles: 'amap-hybrid' });
   });
 
   it('车站选择底图接受卫星/带路网/街道值，非法值回落默认', () => {
@@ -98,6 +98,15 @@ describe('地图瓦片设置迁移', () => {
     expect(loadSettings().departureMapTiles).toBe('amap-hybrid');
     vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ departureMapTiles: 'unknown-tiles' }), setItem: vi.fn() });
     expect(loadSettings().departureMapTiles).toBe('amap-hybrid');
+  });
+
+  it('道岔界面瓦片独立保存；旧共享字段迁移到两个界面', () => {
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ departureMapTiles: 'amap-street' }), setItem: vi.fn() });
+    expect(loadSettings()).toMatchObject({ departureMapTiles: 'amap-street', junctionMapTiles: 'amap-street' });
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ departureMapTiles: 'amap-street', junctionMapTiles: 'arcgis-street' }), setItem: vi.fn() });
+    expect(loadSettings()).toMatchObject({ departureMapTiles: 'amap-street', junctionMapTiles: 'arcgis-street' });
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ junctionMapTiles: 'unknown-tiles' }), setItem: vi.fn() });
+    expect(loadSettings().junctionMapTiles).toBe('amap-hybrid');
   });
 });
 

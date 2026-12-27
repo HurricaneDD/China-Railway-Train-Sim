@@ -1,10 +1,16 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, shallowRef } from 'vue';
 import { neighboringProvinces } from '../../src/data/province-neighbors';
-import { RailwayRepository, type JsonFetcher } from '../../src/data/railway';
+import { RailwayRepository, type BinaryFetcher, type JsonFetcher } from '../../src/data/railway';
 import { StationRepository } from '../../src/data/stations';
 import type { ProvinceInfo, RailSegment, Station } from '../../src/types';
 import { analyzeProvince, type BreakGroup, type BreakKind, type ProvinceAnalysis } from './analysis';
+import {
+  DEFAULT_INSPECTOR_DATA_SOURCE,
+  INSPECTOR_DATA_SOURCE_OPTIONS,
+  inspectorDataSourceLabel,
+  stationDatasetForRailwaySource,
+} from './dataSources';
 import type { InspectorBasemap } from './basemap';
 import { STATION_MIN_TILE_ZOOM } from './stationLabels';
 import RailwayMap from './RailwayMap.vue';
@@ -14,6 +20,7 @@ interface MapHandle { fit(): void; focus(lon: number, lat: number, zoom?: number
 
 const provinces = ref<ProvinceInfo[]>([]);
 const selectedProvince = ref('江苏省');
+const dataSource = ref(DEFAULT_INSPECTOR_DATA_SOURCE);
 const loadNeighbors = ref(false);
 const loading = ref(false);
 const loadingMessage = ref('');
@@ -55,6 +62,23 @@ const fetchInspectorJson: JsonFetcher = async <T>(path: string): Promise<T> => {
   }
 };
 
+/** 新版增强数据优先读 FlatGeobuf；检查页同样用嵌套页面的相对路径，失败后由仓库回退 GeoJSON。 */
+const fetchInspectorBinary: BinaryFetcher = async (path) => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 60_000);
+  try {
+    const response = await fetch(new URL(`../../data/${path}`, document.baseURI).toString(), { signal: controller.signal });
+    if (!response.ok) throw new Error(`数据加载失败（${response.status}）：${path}`);
+    return await response.arrayBuffer();
+  } catch (failure) {
+    if (controller.signal.aborted) throw new Error(`数据加载超时：${path}`);
+    throw failure;
+  } finally {
+    clearTimeout(timer);
+  }
+};
+
+const dataSourceOption = computed(() => INSPECTOR_DATA_SOURCE_OPTIONS.find(option => option.id === dataSource.value));
 const provinceInfo = computed(() => provinces.value.find(item => item.province === selectedProvince.value));
 const stats = computed(() => analysis.value?.stats);
 const groups = computed(() => analysis.value?.groups ?? []);
@@ -91,32 +115,47 @@ const categoryLabel: Record<BreakKind, string> = {
 };
 
 async function ensureRepository(): Promise<void> {
-  if (repository) return;
-  repository = new RailwayRepository(fetchInspectorJson);
-  await repository.loadIndex();
-  provinces.value = repository.provinces.map(item => ({ ...item }));
+  const source = dataSource.value;
+  if (repository?.source === source) return;
+  const next = new RailwayRepository(fetchInspectorJson, fetchInspectorBinary, { source });
+  await next.loadIndex();
+  repository = next;
+  provinces.value = next.provinces.map(item => ({ ...item }));
   if (!provinces.value.some(item => item.province === selectedProvince.value)) {
     selectedProvince.value = provinces.value[0]?.province ?? '';
   }
 }
 
+/**
+ * 车站/设施数据集跟随线路数据类型：2.0 使用 data/cnrail/stations.json，
+ * 旧版和增强版继续使用 12306 资料。切换数据源时清空旧站点，迟到结果按 source 丢弃。
+ */
 async function ensureStations(): Promise<void> {
-  if (stationRepository) return;
+  const source = dataSource.value;
+  const dataset = stationDatasetForRailwaySource(source);
+  if (stationRepository?.dataset === dataset) {
+    stations.value = stationRepository.stations;
+    return;
+  }
+  stationRepository = undefined;
   if (!stationLoading) {
     stationLoading = (async () => {
       try {
-        const loaded = new StationRepository(fetchInspectorJson);
+        const loaded = new StationRepository(fetchInspectorJson, dataset);
         await loaded.load();
+        if (dataSource.value !== source) return;
         stationRepository = loaded;
         stations.value = loaded.stations;
         stationError.value = '';
       } catch (failure) {
+        if (dataSource.value !== source) return;
         stationError.value = failure instanceof Error ? `车站数据加载失败：${failure.message}` : '车站数据加载失败';
+      } finally {
+        if (dataSource.value === source) stationLoading = undefined;
       }
     })();
   }
   await stationLoading;
-  if (!stationRepository) stationLoading = undefined;
 }
 
 async function load(): Promise<void> {
@@ -134,7 +173,7 @@ async function load(): Promise<void> {
     void ensureStations();
     const province = provinces.value.find(item => item.province === selectedProvince.value);
     if (!province || !repository) throw new Error('没有可用的省份线路索引');
-    loadingMessage.value = `正在加载 ${province.province} 的国铁线路…`;
+    loadingMessage.value = `正在加载 ${province.province} · ${inspectorDataSourceLabel(dataSource.value)}…`;
     await repository.load(province.province);
     if (current !== generation) return;
     if (loadNeighbors.value) {
@@ -179,6 +218,25 @@ function repoLoadedProvinces(): number {
 }
 
 function onProvinceChange(): void {
+  void load();
+}
+
+function onDataSourceChange(): void {
+  if (loading.value) return;
+  // 仓库和网络缓存都按数据源隔离，不能复用旧版本的边界/出口缓存或车站资料。
+  repository = undefined;
+  stationRepository = undefined;
+  stationLoading = undefined;
+  provinces.value = [];
+  stations.value = [];
+  stationError.value = '';
+  analysis.value = null;
+  segments.value = [];
+  contextSegments.value = [];
+  selectedId.value = null;
+  loadingMessage.value = '';
+  notice.value = '';
+  error.value = '';
   void load();
 }
 
@@ -240,6 +298,9 @@ function exportReport(): void {
     generatedAt: new Date().toISOString(),
     tool: 'dev/railway-check',
     caveat: '派生几何诊断，不是真实铁路调度、信号或工程测量结论；断点为当前驾驶拓扑无可行驶出边的位置。',
+    dataSource: dataSource.value,
+    dataSourceName: inspectorDataSourceLabel(dataSource.value),
+    stationDataset: stationDatasetForRailwaySource(dataSource.value),
     province: provinceInfo.value,
     stats: analysis.value.stats,
     breaks: analysis.value.groups,
@@ -249,7 +310,7 @@ function exportReport(): void {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
-  link.download = `railway-check-${provinceInfo.value.adcode}.json`;
+  link.download = `railway-check-${provinceInfo.value.adcode}-${dataSource.value}.json`;
   link.click();
   URL.revokeObjectURL(url);
   notice.value = '断点报告已导出';
@@ -272,12 +333,19 @@ onMounted(async () => {
         <div>
           <p class="eyebrow">DEV / RAILWAY CHECK</p>
           <h1>线路人工检查</h1>
-          <p class="check-subtitle">分省加载当前运行线路，按派生拓扑标出断点。</p>
+          <p class="check-subtitle">选择线路数据类型，分省加载并按派生拓扑标出断点。</p>
         </div>
         <a class="back-link" href="../../">返回模拟器 ↗</a>
       </header>
 
       <section class="load-block">
+        <label class="field">
+          <span>线路数据类型</span>
+          <select v-model="dataSource" aria-label="线路数据类型" :disabled="loading || !provinces.length" @change="onDataSourceChange">
+            <option v-for="option in INSPECTOR_DATA_SOURCE_OPTIONS" :key="option.id" :value="option.id" :title="option.description">{{ option.name }}</option>
+          </select>
+          <small class="field-hint">{{ dataSourceOption?.description }}</small>
+        </label>
         <label class="field">
           <span>省级线路数据集</span>
           <select v-model="selectedProvince" :disabled="loading || !provinces.length" @change="onProvinceChange">
@@ -294,7 +362,7 @@ onMounted(async () => {
           <span v-if="stats">已载入 {{ stats.loadedProvinces }} 省 / {{ stats.loadedSegments.toLocaleString() }} 区段</span>
         </div>
         <div class="load-meta station-meta">
-          <span :class="{ 'station-error': !!stationError }">{{ stationError || (stations.length ? `全国有坐标车站 ${stations.length.toLocaleString()}` : '正在读取车站数据…') }}</span>
+          <span :class="{ 'station-error': !!stationError }">{{ stationError || (stations.length ? `当前数据源站点/设施 ${stations.length.toLocaleString()} 条` : '正在读取车站数据…') }}</span>
           <span>缩放 ≥ {{ STATION_MIN_TILE_ZOOM }} 级显示站名</span>
         </div>
       </section>

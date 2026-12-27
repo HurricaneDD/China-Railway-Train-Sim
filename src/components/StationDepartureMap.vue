@@ -14,7 +14,7 @@ const emit = defineEmits<{ select: [segmentId: string] }>();
 
 const host = ref<HTMLDivElement>();
 const canvas = ref<HTMLCanvasElement>();
-/** Basemap comes from the shared `departureMapTiles` setting; no in-map toggle. */
+/** Basemap comes from the `departureMapTiles` (选站界面瓦片) setting; no in-map toggle. */
 const basemap = ref<DialogMapTileId>(props.tiles ?? DEFAULT_DIALOG_MAP_TILES);
 const hoverId = ref<string>();
 const tileState = ref<'loading' | 'ready' | 'error'>('loading');

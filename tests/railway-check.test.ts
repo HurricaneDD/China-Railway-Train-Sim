@@ -3,6 +3,12 @@ import { RailNetwork } from '../src/data/railway';
 import { fetchJson } from '../src/utils/assets';
 import type { ProvinceInfo } from '../src/types';
 import { analyzeProvince } from '../dev/railway-check/analysis';
+import {
+  DEFAULT_INSPECTOR_DATA_SOURCE,
+  INSPECTOR_DATA_SOURCE_OPTIONS,
+  inspectorDataSourceLabel,
+  stationDatasetForRailwaySource,
+} from '../dev/railway-check/dataSources';
 
 vi.mock('../src/utils/assets', () => ({ fetchJson: vi.fn(), fetchBinary: vi.fn() }));
 const province = { adcode: '320000', province: '江苏省', file: 'x' } as ProvinceInfo;
@@ -49,5 +55,21 @@ describe('线路人工检查诊断', () => {
     const group = analysis.groups.find(item => Math.abs(item.lon - 118.001) < 1e-9 && Math.abs(item.lat - 32) < 1e-9);
     expect(group).toMatchObject({ kind: 'isolated', severity: 'low' });
     expect(group!.nearest).toBeUndefined();
+  });
+});
+
+describe('线路检查数据类型', () => {
+  it('默认检查 2.0，并列出三种可选数据源', () => {
+    expect(DEFAULT_INSPECTOR_DATA_SOURCE).toBe('cnrail');
+    expect(INSPECTOR_DATA_SOURCE_OPTIONS.map(option => option.id)).toEqual(['cnrail', 'enriched', 'formal']);
+    expect(inspectorDataSourceLabel('cnrail')).toBe('2.0（来自cnrail）');
+    expect(INSPECTOR_DATA_SOURCE_OPTIONS[0]).toMatchObject({ id: 'cnrail', name: '2.0（来自cnrail）' });
+    expect(INSPECTOR_DATA_SOURCE_OPTIONS.every(option => option.description)).toBe(true);
+  });
+
+  it('仅 2.0 使用 cnrail 车站/设施数据集', () => {
+    expect(stationDatasetForRailwaySource('cnrail')).toBe('cnrail');
+    expect(stationDatasetForRailwaySource('enriched')).toBe('formal');
+    expect(stationDatasetForRailwaySource('formal')).toBe('formal');
   });
 });

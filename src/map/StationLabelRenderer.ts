@@ -4,6 +4,8 @@ import {
 } from 'cesium';
 import { APP_CONFIG } from '../config';
 import { stationKey } from '../data/stations';
+import { stationVisualStyle } from './stationStyles';
+import { mediaUrl } from '../utils/assets';
 import type { LonLat, Station } from '../types';
 import { distance } from '../utils/geo';
 import { chooseStationLabels, nearbyStations, stationLabelTextFor, stationLabelWidth, type StationScreenLabel } from './stationLabels';
@@ -20,20 +22,20 @@ interface DisplayStation {
    */
   anchor: Cartographic;
   text: string;
+  /** 标签防重叠时的类别优先级（cnrail 图例：枢纽 > 主要站 > 一般站/设施）。 */
+  priority: number;
+  /** 低级别灰色小型站：低缩放时同时隐藏图标和标签。 */
+  detailOnly: boolean;
 }
 
-const ACCENT = Color.fromCssColorString('#d8ff62');
-const POINT_OUTLINE = Color.fromCssColorString('#07100a');
-const LABEL_FILL = Color.fromCssColorString('#f4f8ee');
-const LABEL_OUTLINE = Color.fromCssColorString('#07100a');
-const LABEL_BACKGROUND = Color.fromCssColorString('#07100a').withAlpha(0.82);
+const LABEL_OUTLINE = Color.fromCssColorString('#ffffff').withAlpha(0.75);
 
 const scratchToStation = new Cartesian3();
 const scratchScreen = new Cartesian2();
 const scratchWorld = new Cartesian3();
 
 /**
- * Draws station dots and floating station-name labels on the 3D map.
+ * Draws cnrail-style station icons and floating station-name labels on the 3D map.
  *
  * The renderer owns a bounded entity set rather than adding all 2,879 stations
  * to Cesium. In driving mode only stations within `renderDistance` of the
@@ -48,6 +50,8 @@ export class StationLabelRenderer {
   private drivingCenter?: LonLat;
   private lastLabelUpdate = 0;
   private cameraMoving = false;
+  /** 相机高度是否已经进入市级细节范围；仅在跨越阈值时批量切换图标。 */
+  private detailVisible = true;
 
   constructor(private readonly viewer: Viewer) {}
 
@@ -56,6 +60,7 @@ export class StationLabelRenderer {
     this.mode = 'overview';
     this.drivingCenter = undefined;
     this.replaceAll(this.uniqueStations(stations), 'overview');
+    this.updateDetailVisibility();
     this.lastLabelUpdate = performance.now();
     this.refreshVisibleLabels();
   }
@@ -67,6 +72,7 @@ export class StationLabelRenderer {
    */
   update(now: number, center: LonLat | undefined, stations: readonly Station[]): void {
     if (this.viewer.isDestroyed()) return;
+    if (this.mode !== 'none') this.updateDetailVisibility();
     if (center) {
       if (this.mode !== 'driving') {
         this.mode = 'driving';
@@ -135,7 +141,9 @@ export class StationLabelRenderer {
     const config = APP_CONFIG.stationLabels;
     const key = stationKey(station);
     const text = stationLabelTextFor(station);
-    // One shared fade band for the dot and the name. Using the same object
+    const style = stationVisualStyle(station);
+    const detailOnly = style.detailOnly === true;
+    // One shared fade band for the icon and the name. Using the same object
     // prevents the two primitives from drifting apart in future edits.
     const fadeBand = mode === 'driving'
       ? new NearFarScalar(config.displayDistance * 0.8, 1, config.displayDistance, 0)
@@ -147,16 +155,16 @@ export class StationLabelRenderer {
       id: `station-${key}`,
       name: station.full_name,
       position: Cartesian3.fromRadians(anchor.longitude, anchor.latitude, config.markerHeight),
-      point: {
-        pixelSize: 7,
-        color: ACCENT,
-        outlineColor: POINT_OUTLINE,
-        outlineWidth: 2,
+      billboard: {
+        image: mediaUrl(`station-icons/${style.icon}.png`),
+        width: style.iconSize,
+        height: style.iconSize,
+        show: !(detailOnly && !this.detailVisible),
         heightReference: HeightReference.RELATIVE_TO_GROUND,
         disableDepthTestDistance: Number.POSITIVE_INFINITY,
         ...(mode === 'driving' ? {
-          // Keep dots and labels in the same display band; the larger render
-          // radius only keeps entities ready for the train's approach. The dot
+          // Keep icons and labels in the same display band; the larger render
+          // radius only keeps entities ready for the train's approach. The icon
           // and the name share one fade band so neither pops in ahead of the
           // other as the train approaches.
           distanceDisplayCondition: new DistanceDisplayCondition(0, config.displayDistance),
@@ -165,14 +173,12 @@ export class StationLabelRenderer {
       },
       label: {
         text,
-        font: `500 ${config.fontSize}px "Noto Sans SC", "Microsoft YaHei", sans-serif`,
+        font: `${style.bold ? 700 : 500} ${config.fontSize}px "Noto Sans SC", "Microsoft YaHei", sans-serif`,
         style: LabelStyle.FILL_AND_OUTLINE,
-        fillColor: LABEL_FILL,
+        fillColor: Color.fromCssColorString(style.color),
         outlineColor: LABEL_OUTLINE,
         outlineWidth: 2,
-        showBackground: true,
-        backgroundColor: LABEL_BACKGROUND,
-        backgroundPadding: new Cartesian2(6, 3),
+        showBackground: false,
         verticalOrigin: VerticalOrigin.BOTTOM,
         pixelOffset: new Cartesian2(0, -config.labelOffsetY),
         show: false,
@@ -185,7 +191,7 @@ export class StationLabelRenderer {
         } : {}),
       },
     });
-    this.entities.set(key, { station, entity, anchor, text });
+    this.entities.set(key, { station, entity, anchor, text, priority: style.priority, detailOnly });
   }
 
   private removeAll(): void {
@@ -194,13 +200,15 @@ export class StationLabelRenderer {
     this.visible.clear();
   }
 
-  /** 相机移动时只保留站点圆点，隐藏站名，避免缩放/拖动时反复布局和绘制标签。 */
+  /**
+   * 相机移动期间保持当前站名显示；标签是挂在站点实体上的，会随地图一起移动。
+   * 这里只暂停屏幕空间防重叠重排，避免拖动/缩放时每 200 ms 做整省投影造成卡顿；
+   * 移动结束后立即重排并补上进入视野的站名，而不是先把文字全部隐藏再出现。
+   */
   setCameraMoving(moving: boolean): void {
     if (this.mode !== 'overview') return;
     this.cameraMoving = moving;
-    if (moving) {
-      this.hideAll();
-    } else {
+    if (!moving) {
       this.lastLabelUpdate = 0;
       this.refreshVisibleLabels();
     }
@@ -211,10 +219,8 @@ export class StationLabelRenderer {
       this.hideAll();
       return;
     }
-    if (this.cameraMoving) {
-      this.hideAll();
-      return;
-    }
+    // 拖动/缩放中保留现有标签（Cesium 仍按站点实体渲染），只暂停重新排版。
+    if (this.cameraMoving) return;
     const scene = this.viewer.scene;
     const width = scene.canvas.clientWidth || scene.canvas.width;
     const height = scene.canvas.clientHeight || scene.canvas.height;
@@ -231,6 +237,7 @@ export class StationLabelRenderer {
         terrainHeight + config.markerHeight, scene.globe.ellipsoid, scratchWorld,
       );
       const cameraDistance = Cartesian3.distance(camera.positionWC, world);
+      if (item.detailOnly && !this.detailVisible) continue;
       if (this.mode === 'driving' && cameraDistance > config.displayDistance) continue;
       const toStation = Cartesian3.subtract(world, camera.positionWC, scratchToStation);
       if (Cartesian3.dot(toStation, camera.directionWC) <= 0) continue;
@@ -238,7 +245,7 @@ export class StationLabelRenderer {
       if (!screen) continue;
       const priority = this.mode === 'driving'
         ? cameraDistance
-        : Math.hypot(screen.x - width / 2, screen.y - height / 2);
+        : item.priority * 1_000_000 + Math.hypot(screen.x - width / 2, screen.y - height / 2);
       candidates.push({
         key, text: item.text, x: screen.x, y: screen.y,
         width: stationLabelWidth(item.text), priority,
@@ -252,6 +259,25 @@ export class StationLabelRenderer {
       if (shouldShow) this.visible.add(key);
       else this.visible.delete(key);
     }
+  }
+
+  /** 低缩放隐藏灰色小型站；跨越阈值时切换 billboard，标签由下一次布局重算。 */
+  private updateDetailVisibility(): void {
+    if (this.viewer.isDestroyed() || this.entities.size === 0) return;
+    const height = this.viewer.camera.positionCartographic.height;
+    const showDetail = !Number.isFinite(height) || height <= APP_CONFIG.stationLabels.detailMaxCameraHeight;
+    if (showDetail === this.detailVisible) return;
+    this.detailVisible = showDetail;
+    for (const [key, item] of this.entities) {
+      if (!item.detailOnly) continue;
+      item.entity.billboard!.show = new ConstantProperty(showDetail);
+      if (!showDetail) {
+        item.entity.label!.show = new ConstantProperty(false);
+        this.visible.delete(key);
+      }
+    }
+    // 进入细节范围后立即重新布局，而不是等待下一个 200 ms 间隔。
+    if (showDetail) this.lastLabelUpdate = 0;
   }
 
   private hideAll(): void {

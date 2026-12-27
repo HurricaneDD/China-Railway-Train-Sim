@@ -217,9 +217,10 @@ export function isMapTileId(value: unknown): value is MapTileId {
 }
 
 /**
- * “选择始发线路与方向”（车站始发）与“过道岔选择方向”（道岔）两个弹窗共用的
- * 二维底图瓦片：高德卫星/卫星带路网/矢量街道、百度街道与 ArcGIS 街道。
- * 由设置中的 `departureMapTiles` 统一配置（默认高德卫星带路网），弹窗内不再提供切换。
+ * 选站界面（“选择出发位置”三维页与“选择始发线路与方向”弹窗）和道岔界面
+ * （“过道岔选择方向”弹窗）共用的二维底图候选：高德卫星/卫星带路网/矢量街道、
+ * 百度街道与 ArcGIS 街道。两个界面分别由 `departureMapTiles` 与
+ * `junctionMapTiles` 独立保存，不再共用同一个设置值。
  */
 export type DialogMapTileId = 'amap-hybrid' | 'amap-street' | 'amap-satellite' | 'baidu-street' | 'arcgis-street';
 
@@ -233,6 +234,7 @@ export const DIALOG_MAP_TILE_OPTIONS: readonly MapTileOption[] = [
 ];
 
 export const DEFAULT_DIALOG_MAP_TILES: DialogMapTileId = 'amap-hybrid';
+export const DEFAULT_JUNCTION_MAP_TILES: DialogMapTileId = DEFAULT_DIALOG_MAP_TILES;
 
 export function isDialogMapTileId(value: unknown): value is DialogMapTileId {
   return typeof value === 'string'

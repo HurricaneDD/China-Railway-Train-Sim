@@ -287,7 +287,14 @@ kbd { display: inline-block; min-width: 17px; padding: 2px 4px; border: 1px soli
 .controls-scrim { display: none; }
 
 .modal-backdrop { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--scrim); backdrop-filter: blur(6px); }
-.save-panel, .settings-panel { width: 720px; max-width: 100%; max-height: 90vh; overflow-y: auto; }
+.save-panel, .settings-panel { width: 720px; max-width: 100%; max-height: 90vh; }
+.save-panel { overflow-y: auto; }
+/* 游戏设置：标题栏固定、内容区独立滚动，关闭按钮始终停在窗口左上角。 */
+.settings-panel { display: flex; flex-direction: column; overflow: hidden; }
+.settings-header { flex-shrink: 0; align-items: flex-start; justify-content: flex-start; gap: 14px; }
+.settings-heading { flex: 1; min-width: 0; }
+.settings-close { display: inline-flex; flex: 0 0 auto; align-items: center; justify-content: center; background: var(--surface-3); }
+.settings-panel .settings-body { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--scrollbar) transparent; }
 .save-actions { display: flex; align-items: flex-end; gap: 10px; padding: 0 28px 20px; }
 .save-actions form { display: flex; flex: 1; }
 .save-actions input { min-width: 0; flex: 1; padding: 0 12px; border: 1px solid var(--line); color: var(--text); background: var(--surface-3); font-size: 11px; }

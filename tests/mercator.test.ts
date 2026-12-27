@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BASEMAPS, DEFAULT_DIALOG_MAP_TILES, DEFAULT_MAP_TILES, DIALOG_MAP_TILE_OPTIONS, MAP_TILE_OPTIONS } from '../dev/railway-check/basemap';
+import { BASEMAPS, DEFAULT_DIALOG_MAP_TILES, DEFAULT_JUNCTION_MAP_TILES, DEFAULT_MAP_TILES, DIALOG_MAP_TILE_OPTIONS, MAP_TILE_OPTIONS } from '../dev/railway-check/basemap';
 import { bd09TileIndices, wgs84ToBd09 } from '../src/utils/bd09';
 import { EARTH_CIRCUMFERENCE, metresPerWorldUnit, projectMercator, tileZoomForScale, unprojectMercator } from '../dev/railway-check/mercator';
 
@@ -67,7 +67,7 @@ describe('底图 WGS84 / Web Mercator 坐标与瓦片源', () => {
     expect(BASEMAPS['baidu-street'].tileUrl(12, indices.x, indices.y)).toContain('z=12');
   });
 
-  it('三维地图瓦片默认高德卫星，并提供百度卫星/ArcGIS 卫星选项', () => {
+  it('游戏内地景瓦片默认高德卫星，并提供百度卫星/ArcGIS 卫星选项', () => {
     expect(DEFAULT_MAP_TILES).toBe('amap-satellite');
     expect(MAP_TILE_OPTIONS[0].id).toBe('amap-satellite');
     expect(MAP_TILE_OPTIONS.map(option => option.id)).toEqual([
@@ -75,8 +75,9 @@ describe('底图 WGS84 / Web Mercator 坐标与瓦片源', () => {
     ]);
   });
 
-  it('选站与道岔弹窗底图默认高德卫星带路网，并提供街道/百度/ArcGIS 选项', () => {
+  it('选站与道岔界面底图默认高德卫星带路网，共用候选列表且各有独立默认字段', () => {
     expect(DEFAULT_DIALOG_MAP_TILES).toBe('amap-hybrid');
+    expect(DEFAULT_JUNCTION_MAP_TILES).toBe('amap-hybrid');
     expect(DIALOG_MAP_TILE_OPTIONS[0].id).toBe('amap-hybrid');
     expect(DIALOG_MAP_TILE_OPTIONS.map(option => option.id)).toEqual([
       'amap-hybrid', 'amap-street', 'amap-satellite', 'baidu-street', 'arcgis-street',

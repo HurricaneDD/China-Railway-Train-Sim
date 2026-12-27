@@ -73,6 +73,7 @@ China-Railway-Train-Sim-Kimi/
 │     ├─ index.html              嵌套页面入口
 │     ├─ main.ts                 Vue 启动
 │     ├─ Inspector.vue           分省加载、断点列表、详情与导出
+│     ├─ dataSources.ts          检查页数据类型选项、默认值与车站数据集映射
 │     ├─ RailwayMap.vue          2D Canvas 线路与断点绘制
 │     ├─ analysis.ts             断点、被过滤连接、最近线路与弱分量分析
 │     ├─ basemap.ts              兼容导出：共享底图源与坐标系元数据
@@ -91,7 +92,8 @@ China-Railway-Train-Sim-Kimi/
 │  ├─ cnrailway.geojson          全国合并文件，浏览器和构建均不使用
 │  └─ scripts/                   数据生成/自检脚本，不进入运行包（cnrail_common.py、crawl_cnrail.py、build_cnrail_dataset.py）
 ├─ media/
-│  └─ index/                     主界面背景图（1 张静态装饰图，非正式数据）
+│  ├─ index/                     主界面背景图（1 张静态装饰图，非正式数据）
+│  └─ station-icons/             cnrail 站点/设施图例图标（地图显示用）
 ├─ src/
 │  ├─ main.ts                    Vue 启动
 │  ├─ App.vue                    页面流程、键盘、存档和模块协调
@@ -112,7 +114,7 @@ China-Railway-Train-Sim-Kimi/
 │  │  ├─ StationDepartureDialog.vue  车站始发：线路点击、方向选择与最近线路快捷出发
 │  │  ├─ StationDepartureMap.vue     车站线路图：缩放/平移、高德卫星/街道底图与选线
 │  │  ├─ SavePanel.vue           读取、删除、导入、导出和手动保存
-│  │  └─ SettingsPanel.vue       设置、界面外观（跟随系统/浅色/深色）、键位说明、数据来源与许可
+│  │  └─ SettingsPanel.vue       设置、界面外观（跟随系统/浅色/深色）、键位说明、数据来源与许可、固定左上角关闭按钮
 │  ├─ data/
 │  │  ├─ stations.ts             车站读取、筛选、搜索、pending 处理、地区显示名
 │  │  ├─ chinaProvinces.ts       省级边界简化路径与标签（显示用，China-GeoData MIT）
@@ -130,13 +132,13 @@ China-Railway-Train-Sim-Kimi/
 │  ├─ map/
 │  │  ├─ CesiumMap.ts            地球、影像、地形、站点、相机与地图拾取
 │  │  ├─ cameraPose.ts           第三人称后方/前方视角位姿、视场与缩放
-│  │  ├─ StationLabelRenderer.ts 三维车站圆点、悬浮站名、距离范围与标签防重叠
+│  │  ├─ StationLabelRenderer.ts 三维车站图文图标、悬浮站名、距离范围与标签防重叠
 │  │  ├─ stationLabels.ts        站名截断、近邻筛选与屏幕标签防重叠纯函数
 │  │  ├─ RailRenderer.ts         双钢轨和批量轨枕 Primitive
 │  │  ├─ TrainRenderer.ts        浅绿机车、深绿车厢、位置与朝向回调
 │  │  ├─ CabRenderer.ts          三维座舱、实时纹理仪表和动态手柄
 │  │  ├─ cabGeometry.ts          米制座舱、显示屏与手柄几何
-│  │  ├─ basemap.ts              底图源、三维地图瓦片选项与 WGS84/GCJ-02/BD-09 元数据
+│  │  ├─ basemap.ts              底图源、游戏内地景/选站/道岔瓦片选项与 WGS84/GCJ-02/BD-09 元数据
 │  │  ├─ canvasLayer.ts          二维图共享底图瓦片、网格、北箭头与比例尺
 │  │  ├─ tileWarp.ts            通用瓦片纠偏计划、Web Mercator 边界与分数计算
 │  │  ├─ tileWarpImageryProvider.ts 通用本地重采样 imagery provider 工厂
@@ -160,7 +162,7 @@ China-Railway-Train-Sim-Kimi/
 │  ├─ storage.test.ts            错误存档拒绝、设置迁移与存档事务
 │  ├─ theme.test.ts              界面主题模式解析、默认跟随系统与设置迁移
 │  ├─ time.test.ts               世界时钟推进、现实时间/昼夜更替联动、日期校验
-│  ├─ railway-check.test.ts      检查页断点分类、间隙与桥隧过渡
+│  ├─ railway-check.test.ts      检查页断点分类、间隙、桥隧过渡与数据类型
 │  ├─ mercator.test.ts           WGS84/Web Mercator 投影与底图 URL
 │  ├─ station-labels.test.ts     检查页车站 GCJ-02 配准、站名截断与显示阈值
 │  ├─ station-display.test.ts    三维车站近邻筛选、站名截断与标签屏幕防重叠
@@ -239,8 +241,8 @@ China-Railway-Train-Sim-Kimi/
 - Vue 侧使用 `shallowRef<CesiumMap>` 保存地图实例，不深度代理 Cesium Viewer、地形 provider 和内部四叉树，避免原始对象与代理对象混用破坏引用一致性。
 - Viewer 先用椭球基础地球启动，ion 地形后台加载并设 12 秒超时；失败可降级继续、显式重试。渲染错误暂停并提示恢复，不再让远程服务阻塞出发。
 - 三维影像源由设置 `mapTiles` 决定，默认 `amap-satellite`（高德卫星），可选 `amap-hybrid`（高德卫星带路网）、`amap-street`（高德街道）、`baidu-satellite`（百度卫星）、`arcgis-satellite`（ArcGIS 卫星）和 `bing`（Cesium ion 卫星）。切换只替换影像层，不重建 Viewer、轨道或存档；Bing 失败时保留高德卫星回退并提示。
-- “选择出发位置”页面（`App.screen === 'new'`）使用开发者选项中的 `departureMapTiles`，默认 `amap-hybrid`（高德卫星带路网），可切换为 `amap-street`（高德矢量街道）、`amap-satellite`（高德卫星）、`baidu-street`（百度街道）和 `arcgis-street`（ArcGIS 街道）；`App.mapTilesForScreen` 在省份/车站选择时传入该值，离开页面后恢复全局 `mapTiles`。该覆盖只影响这一屏，不改变主菜单或驾驶中的三维地图瓦片。该设置同时是“选择始发线路与方向”与“过道岔选择方向”两个弹窗共用的二维底图（见 4.10/4.11），弹窗内不再提供底图切换。
-- 设置面板中的地图瓦片选择归入“开发者选项”折叠组（`SettingsPanel.vue` 的 `<details class="developer-options" open>`），默认展开、可收起；组内有两个选择：“三维地图瓦片”（全局 `mapTiles`：高德卫星/带路网/街道/百度卫星/ArcGIS 卫星/Bing）和“选站与道岔界面底图”（`departureMapTiles`：高德卫星带路网/矢量街道/卫星/百度街道/ArcGIS 街道，默认带路网；车站始发与道岔两个弹窗共用，不在界面内切换，同时用于“选择出发位置”页面的三维地图）。两者的持久化与 GCJ-02/BD-09 说明一同放在该组内，不再与外观/音效等常用设置混排。
+- “选择出发位置”页面（`App.screen === 'new'`）使用“选站界面瓦片” `departureMapTiles`，默认 `amap-hybrid`（高德卫星带路网），可切换为 `amap-street`（高德矢量街道）、`amap-satellite`（高德卫星）、`baidu-street`（百度街道）和 `arcgis-street`（ArcGIS 街道）；`App.mapTilesForScreen` 在省份/车站选择时传入该值，离开页面后恢复 `mapTiles`（游戏内地景瓦片）。该设置也控制“选择始发线路与方向”二维弹窗，但不再控制道岔界面；道岔界面使用独立的 `junctionMapTiles`。
+- 设置面板中的地图瓦片选择归入“开发者选项”折叠组（`SettingsPanel.vue` 的 `<details class="developer-options" open>`），默认展开、可收起；组内有三个独立选择：“游戏内地景瓦片”（全局 `mapTiles`：高德卫星/带路网/街道/百度卫星/ArcGIS 卫星/Bing）、“选站界面瓦片”（`departureMapTiles`：高德卫星带路网/矢量街道/卫星/百度街道/ArcGIS 街道，默认带路网；用于“选择出发位置”三维页与车站始发二维弹窗）和“道岔界面瓦片”（`junctionMapTiles`：同一组候选选项，默认带路网；仅用于道岔选择二维弹窗）。三者分别保存，互不覆盖；持久化与 GCJ-02/BD-09 说明仍放在该组内。
 - 高德瓦片是 GCJ-02，铁路、车站、地形与拓扑仍是 WGS84。`createGcj02ImageryProvider` 不改变 Cesium 的标准 Web Mercator tiling scheme，而是在本地把请求的 WGS84 瓦片从同缩放高德 GCJ-02 源瓦片重采样为 WGS84 画布：按瓦片投影中心求平移量，低缩放（<10 级）直接使用同索引源瓦片，高缩放（≥10 级）拼接源瓦片后用 Canvas 平移输出。源图使用 `crossOrigin=anonymous`，缓存上限 192 张；转换值只用于显示，不写回区段、车站、拓扑或存档。
 - 不采用自定义 GCJ-02 tiling scheme：它需要同时维持 Cesium 自己的瓦片索引、地理矩形和原生纹理坐标三者一致，调试和回归成本高；本实现保留标准 scheme，只替换影像内容，并在南京南高缩放实图中验证 WGS84 站房中心与高德影像对齐。
 - 百度瓦片使用 BD-09MC（百度墨卡托）：克拉索夫斯基椭球（a=6378206）的椭球墨卡托投影，坐标先经 WGS84→GCJ-02→BD-09 转换。**百度瓦片不是标准 2^z Web Mercator 金字塔**：Baidu zoom `z` 的地面分辨率为 2^(18-z) m/px，一块 256 px 瓦片覆盖 2^(26-z) 米 BD-09MC；瓦片 x 自本初子午线向东计数，y 自赤道向北计数（没有 TMS 翻转）。因此北京在百度 z=12 的瓦片是 (790, 294)，而不是标准 XYZ 的 (3372, 2541)。`bd09TileIndices`/`bd09TileFraction` 按该公式计算，`bd09ZoomForLevel` 取 Web Mercator 级 +1（上限 18，使每块目标瓦片最多拼接 3×3 源瓦片），`planBd09Warp` 以 `flipY: true` 把自北向南的源行翻转到画布。百度墨卡托与标准 Web Mercator 在中国纬度相差 13–34 km，因此每块目标瓦片都要在本地重采样，没有同索引直取快路径。纠偏计划由通用 `src/map/tileWarp.ts` 的 `planTileWarp` 统一计算（高德/百度只是传入不同的 `fractionOf`/缩放），`tileWarpImageryProvider.ts` 统一构建 provider；铁路、车站、拓扑、动力学和存档仍全部是 WGS84。百度瓦片域名只有 `maponline0`–`maponline3` 可解析，`basemap.ts` 的 `BAIDU_SUBDOMAINS` 固定为 0–3，其余会导致 DNS 失败。
@@ -261,7 +263,7 @@ China-Railway-Train-Sim-Kimi/
 - 自动存档每 30 秒及切换后台时执行，固定 ID `autosave`；不依赖 `beforeunload` 异步写入。
 - 手动保存生成独立 ID；导入先检查版本、必要字段、所有驾驶数值、路线历史、数值范围和换向值，再写入。
 - 导出为单个 JSON 文件；删除需用户在界面确认；同 ID 导入另存副本。IndexedDB 等待 transaction.oncomplete，最终 abort 会报错；校验地理范围、历史单调性和编组数值。
-- `localStorage` 只存音效、自动保存、相机距离、轨道显示范围、三维地图瓦片 `mapTiles`、选站与道岔界面底图 `departureMapTiles`（`amap-hybrid` / `amap-street` / `amap-satellite` / `baidu-street` / `arcgis-street`，默认 `amap-hybrid`；车站始发与道岔弹窗共用，同时用于“选择出发位置”三维页）、铁路数据版本 `railwayData`（`formal` / `enriched` / `cnrail`，默认 `formal`；`cnrail` 在设置中显示为“2.0（来自cnrail）”）、界面主题偏好 `theme`（`system` / `light` / `dark`，默认 `system`）、设置结构版本 `settingsVersion` 和世界时钟字段 `timeUseRealTime` / `timeDayNight` / `timeValue`；旧设置缺少这些字段时使用默认值，未知瓦片回落到默认，未知铁路数据版本回落到 `formal`，未知主题回落到“跟随系统”。`settingsVersion < 2` 的旧设置会迁移为默认同步现实时间并开启昼夜更替（`timeUseRealTime=true`、`timeDayNight=true`）；已写入 v2 的设置尊重用户显式关闭，但仍按“现实时间 ⇒ 昼夜更替”“昼夜更替关闭 ⇒ 现实时间关闭”校正。
+- `localStorage` 只存音效、自动保存、相机距离、轨道显示范围、游戏内地景瓦片 `mapTiles`、选站界面瓦片 `departureMapTiles`（`amap-hybrid` / `amap-street` / `amap-satellite` / `baidu-street` / `arcgis-street`，默认 `amap-hybrid`；用于“选择出发位置”三维页与车站始发二维弹窗）、道岔界面瓦片 `junctionMapTiles`（同组候选，默认 `amap-hybrid`；仅用于道岔二维弹窗；旧设置缺少该字段时继承旧的 `departureMapTiles`，迁移后两者独立）、铁路数据版本 `railwayData`（`formal` / `enriched` / `cnrail`，默认 `formal`；`cnrail` 在设置中显示为“2.0（来自cnrail）”）、界面主题偏好 `theme`（`system` / `light` / `dark`，默认 `system`）、设置结构版本 `settingsVersion` 和世界时钟字段 `timeUseRealTime` / `timeDayNight` / `timeValue`；旧设置缺少这些字段时使用默认值，未知瓦片回落到默认，未知铁路数据版本回落到 `formal`，未知主题回落到“跟随系统”。`settingsVersion < 2` 的旧设置会迁移为默认同步现实时间并开启昼夜更替（`timeUseRealTime=true`、`timeDayNight=true`）；已写入 v2 的设置尊重用户显式关闭，但仍按“现实时间 ⇒ 昼夜更替”“昼夜更替关闭 ⇒ 现实时间关闭”校正。
 
 ### 4.8 模拟倍速
 
@@ -273,21 +275,23 @@ China-Railway-Train-Sim-Kimi/
 ### 4.9 线路人工检查
 
 - 页面位于 `dev/railway-check/`，开发地址 `http://<host>:8062/dev/railway-check/`（末尾 `/` 不可省略），构建输出 `dist/dev/railway-check/index.html`。开发服务器对无尾斜杠的 `/dev/railway-check` 返回 302；否则 Vite SPA 回退会返回主应用首页。主应用“设置 → 数据来源与许可”也提供入口。该页是只读工具，不修改正式数据、不写存档、不参与驾驶。
+- 顶部“线路数据类型”下拉由 `dataSources.ts` 提供三项：**2.0（来自cnrail）**（默认）、新版（OSM 增强）、旧版（正式分省）。默认值独立于主应用 `GameSettings.railwayData`（主应用仍默认旧版），检查页不读取也不写回主应用设置或 `localStorage`。每个检查页会话打开后固定先检查 2.0。
+- 切换数据类型会丢弃 `RailwayRepository`/`RailNetwork`、`StationRepository`、已加载省份、派生拓扑缓存、分析结果、断点选中项和车站，再按当前省份重建并加载；不继承上一类型已加载的邻省。加载按钮和两个下拉在加载期间禁用，避免并发混用。2.0 使用 `data/cnrail/stations.json`（9,241 条，含 35 个设施），旧版/增强使用 `data/stations.json`（2,879 条）；迟到车站请求按当前 `dataSource` 丢弃。导出 JSON 增加 `dataSource`/`dataSourceName`/`stationDataset`，文件名带类型后缀。
 - `analysis.ts` 复用 `RailNetwork.boundariesOf/connectionsAt/segmentsNear`，按省统计：无可行驶出边的断点组、被过滤的非掉头候选、100 m 内最近线路、桥/隧区段、弱连通分量。
 - 断点分类：红色 `filtered`（有被拒候选）、橙色 `nearby`（100 m 内有其它线路）、灰色 `isolated`（100 m 内没有其它线路）。接近掉头的候选不列为断点，因为应由换向处理。
 - `RailwayMap.vue` 使用 2D Canvas + 标准 Web Mercator 绘制原始区段（普通/桥/隧分色）和断点；底图为高德普通（style=8）或高德卫星（style=6）。高德瓦片是 GCJ-02，线路、断点、最近线路和车站的正式数据仍是 WGS84；绘制时用 `src/utils/gcj02.ts` 生成显示副本再投影，网格/底图为 GCJ-02 显示坐标。断点详情、导出 JSON 和鼠标 WGS84 读数保持 WGS84。`Inspector.vue` 负责分省加载、筛选、详情、复制坐标/JSON 和导出；`加载邻省` 会把相邻省份加入同一 `RailNetwork`，本次会话内不卸载。
-- 车站通过注入 `StationJsonFetcher` 的 `StationRepository` 读取 `data/stations.json`，只使用有效经纬度记录。`stationLabels.ts` 负责车站 GCJ-02 显示坐标、站名截断和显示阈值；瓦片级别 ≥12 时绘制车站标记和站名，并做简单标签防重叠，低于阈值不显示。`车站标注` 可关闭；车站数据失败不影响线路/断点检查。
+- 车站通过注入 `StationJsonFetcher` 的 `StationRepository` 读取当前数据类型的车站数据（`data/stations.json` 或 `data/cnrail/stations.json`），只使用有效经纬度记录；页面计数统一显示“站点/设施”，2.0 含线路所、货场、机务段等 POI。`stationLabels.ts` 负责车站 GCJ-02 显示坐标、站名截断和显示阈值；瓦片级别 ≥12 时绘制车站标记和站名，并做简单标签防重叠，低于阈值不显示。`车站标注` 可关闭；车站数据失败不影响线路/断点检查。
 - 地图采用高对比度绘制：普通线路为荧光黄绿、桥梁为青蓝、隧道为紫色，均有深色描边；断点使用高饱和红/橙/灰填充，外加白色内圈和黑色外圈；底图叠加暗色遮罩，网格/比例尺文字提亮。
 - 性能：断点标记按类型/状态预渲染为 Canvas 精灵，主图只做 `drawImage`；悬停高亮放在独立透明覆盖层，指针移动不触发主图重绘。断点/车站绘制前缓存视图变换，避免逐点读取 Vue ref，并移除每标记阴影；把 `!/?` 符号烘焙进精灵，避免逐帧文字绘制和逐点精灵缓存查找。
 - 共享底图定义位于 `src/map/basemap.ts`，投影、米制比例和瓦片级别位于 `src/utils/mercator.ts`；检查页的同名文件只是兼容导出。底图失败时提示并回退深色网格。
-- 数据读取通过 `RailwayRepository`/`RailNetwork` 构造器注入的 `JsonFetcher`，页面用 `../../data/` 解析嵌套路径。Vite 多页面入口使用 `dev/railway-check/index.html`；`railway-check-html` 插件只在该页面移除 `vite-plugin-cesium` 注入的 Cesium CSS/JS 标签。
+- 数据读取通过 `RailwayRepository`/`RailNetwork` 构造器注入的 `JsonFetcher` 与 `BinaryFetcher`，页面用 `../../data/` 解析嵌套路径；增强数据类型优先读取 `enriched/fgb/`，FGB 失败后由仓库回退增强/正式 GeoJSON。Vite 多页面入口使用 `dev/railway-check/index.html`；`railway-check-html` 插件只在该页面移除 `vite-plugin-cesium` 注入的 Cesium CSS/JS 标签。
 - 检查页不是 Cesium 立体地形图：底图只是 2D 栅格参考，不显示立体桥梁、隧道洞口或真实纵断面；断点是派生拓扑输出，不能直接当作原始数据错误。
 
 ### 4.10 道岔选择界面
 
 - `JunctionDialog.vue` 为宽屏双栏（桌面最大 1,180 px；≤940 px 纵向堆叠、≤620 px 紧凑布局）。顶部改为紧凑头部：`JUNCTION AHEAD · 前方道岔` 小标题下，`选择走行线路` 与放大的 `当前线路：…` 同排显示，不再显示“列车已暂停推进”或“几条可行线路”；左侧配线图直接占据剩余高度，不再显示“附近配线图”标题、说明文字、“点击线路选择”蓝色提示、地图下方说明或右侧“选择后仍可…”。右侧保留候选线路、选中状态和确认按钮；确认按钮下不再显示“确认后列车按所选线路继续…”提示，列车在选择前仍冻结。
 - 打开道岔时，`GameSession.openJunction` 在原有 `JunctionOption.preview`（最多 2 km）之外，额外快照 `JunctionRequest.context`：以节点为中心、2 km 内最多 320 条邻近区段，以及沿来路最多 500 m 的接近几何。`context` 只用于绘图和点击命中，不参与 `drivableExits`/连接判定，也不写入存档或正式数据。
-- `JunctionMap.vue` 用 2D Canvas 绘制底图、两侧线路和候选走线；底图瓦片来自设置中的 `departureMapTiles`（与车站始发弹窗共用，默认高德卫星带路网），弹窗内不再提供底图切换。地图北向上、横纵同尺度，显示比例尺、北箭头、底图归属、道岔节点和行驶方向箭头；底图瓦片失败时保留线路并提示。
+- `JunctionMap.vue` 用 2D Canvas 绘制底图、两侧线路和候选走线；底图瓦片来自独立的 `junctionMapTiles`（默认高德卫星带路网），弹窗内不再提供底图切换。地图北向上、横纵同尺度，显示比例尺、北箭头、底图归属、道岔节点和行驶方向箭头；底图瓦片失败时保留线路并提示。
 - `JunctionMap.vue` 与 `StationDepartureMap.vue` 一样支持 GCJ-02（`src/utils/gcj02.ts`）与 BD-09MC（`src/utils/bd09.ts`，含百度墨卡托投影）两套显示坐标转换，绘制显示副本、视图中心、点击命中和底图使用同一显示坐标，切换底图时用逆变换保留真实地理中心；ArcGIS 街道为 WGS84 无需转换。
 - 地图支持鼠标滚轮/触控板以光标为锚点缩放，＋/－按钮围绕画布中心缩放，⤢ 复位到完整候选预览；键盘 `+`/`-`/`0` 同样可缩放/复位。移动端双指捏合以起始两指中点为锚点缩放，并跟随两指中点平移；触发捏合后不会误选线路。按住左键或单指拖动平移；拖动超过 3 px 不触发选线，静止点击按 14 px 屏幕阈值命中候选线。缩放比例为初始适配的 0.4–40 倍。
 - 候选线路以青色绘制并在约 66% 路径处编号。选中线路以荧光绿粗线、发光暗边和连续方向箭头标记，右侧卡片同步高亮；确认后沿用原有 `chooseJunction` 逻辑。
@@ -300,7 +304,7 @@ China-Railway-Train-Sim-Kimi/
 - 数据快照 `src/data/stationDeparture.ts` 只使用 `segmentsNear`/`nearestOnSegment` 读取车站 1,500 m 内最多 240 条原始国铁线路，每条显示折线截取最近点两侧各 900 m。**不调用 `nextBoundary`/`drivableExits`**，因此不会为弹窗触发全网络边界/出口计算；实测 10 省 99,635 区段时快照构建约 6 ms。
 - 不计算站场、股道或编号：线路只显示 OSM 名称（无名称时为“未命名线路”），不生成“01/02”等编号，也不推断正线/侧线、站台或连接关系。最近线路快捷出发使用距车站最近的一条原始线路，界面明确提示它不一定是正线。
 - 方向不从数据推断上下行：选中线路后可选择沿原始坐标前进/后退两个方向，界面按 `compassDirection` 显示“向东北”“向西南”等地理方位和角度；若数据无法判定行别就完全不使用“上行/下行”文案。方向只决定初始 `SavePosition.direction` 和地图箭头，存档仍为 V1。
-- `StationDepartureMap.vue` 使用 2D Canvas + 标准 Web Mercator，支持高德卫星（带路网）、高德卫星、高德街道、百度街道（BD-09MC）和 ArcGIS 街道（WGS84）五种底图，默认高德卫星带路网；底图瓦片来自设置中的 `departureMapTiles`（与道岔弹窗共用），弹窗内不再提供底图切换。鼠标滚轮以光标为锚点缩放，＋/－/复位按钮缩放，单指拖动平移；触屏双指捏合以起始中点为锚点缩放并跟随中点平移，捏合结束不会触发选线。点击选线按 14 px 屏幕阈值命中，拖动超过 3 px 不触发选择；选中线路以荧光绿绘制，并按所选方向绘制箭头。
+- `StationDepartureMap.vue` 使用 2D Canvas + 标准 Web Mercator，支持高德卫星（带路网）、高德卫星、高德街道、百度街道（BD-09MC）和 ArcGIS 街道（WGS84）五种底图，默认高德卫星带路网；底图瓦片来自 `departureMapTiles`（选站界面瓦片，与“选择出发位置”三维页共用），弹窗内不再提供底图切换。鼠标滚轮以光标为锚点缩放，＋/－/复位按钮缩放，单指拖动平移；触屏双指捏合以起始中点为锚点缩放并跟随中点平移，捏合结束不会触发选线。点击选线按 14 px 屏幕阈值命中，拖动超过 3 px 不触发选择；选中线路以荧光绿绘制，并按所选方向绘制箭头。
 - 出发位置取所选线路距站最近点；列车以驻车、全制动、1× 倍速开始。确认后立即提示“已从车站出发 · 向…”，不等待三维轨道绘制完成。
 - 高德瓦片是 GCJ-02、百度瓦片是 BD-09MC，线路数据仍是 WGS84。`StationDepartureMap.vue` 与道岔图一样，只在绘制显示副本时按底图坐标系转换（`src/utils/gcj02.ts` 的 GCJ-02 或 `src/utils/bd09.ts` 的 BD-09，含百度墨卡托投影），视图中心、线路、车站标记、点击命中和底图使用同一显示坐标。切换底图时用逆变换保留真实地理中心。二维 Canvas 的 `BasemapTiles.draw` 按坐标系分两条路径：`wgs84`/`gcj02` 走标准 Web Mercator 瓦片循环，`bd09` 走 `drawBaidu`——百度 zoom 取视图级 +1，x 索引用 `0.5 + x·tileWorld` 对齐本初子午线，行号由 `bd09RowAtViewFraction` 从视图纬度换算、上下边分别用 `bd09RowTopViewFraction`/`bd09RowBottomViewFraction` 定位，因此百度自有金字塔与球面 Web Mercator 显示几何正确对齐。原始区段、车站、拓扑、动力学和存档始终为 WGS84。
 
@@ -328,11 +332,12 @@ China-Railway-Train-Sim-Kimi/
 
 ### 4.14 三维地图车站站名标注
 
-- `StationLabelRenderer.ts` 负责三维地图车站圆点和悬浮站名；`stationLabels.ts` 提供近邻筛选、站名截断和屏幕标签防重叠纯函数。选省概览/地图选点通过 `CesiumMap.showStations` 显示该省有坐标车站；进入驾驶后由 `CesiumMap.animate` 每帧把机车位置传给渲染器，自动切换到列车周边标注。返回主菜单、读档或重新进入驾驶时清理旧标注。
-- 站名标签是 Cesium Entity Label：浅色文字、深色半透明底、深色描边，锚点位于车站圆点上方 12 px，因此文字悬空而不是压住站点。标签使用 WGS84 站坐标，圆点与站名采用 `HeightReference.RELATIVE_TO_GROUND` 保持在地形表面上方 30 m（地形未加载时按椭球面），高海拔车站不再沉入地下；不参与轨道、拓扑、动力学或存档。站名由 `stationLabelTextFor` 使用 `full_name`（旧版 `full_name` 已含“站”；cnrail 设施名如“西安机务段”不强行追加“站”），字号 16 px，标签碰撞框高度 26 px；实体与标签集合改用 `stationKey`（cnrail kid 或旧版电报码）作为键。
-- 距离与数量限制：驾驶时只在列车 20 km 内创建车站实体（`renderDistance`），站名和圆点在 14 km 内显示（`displayDistance`），二者共用同一个 `NearFarScalar(11200, 1, 14000, 0)` 透明度带，从约 11.2 km 开始同步淡入/淡出到 14 km 完全透明；最多 120 个周边车站实体。列车移动超过 2 km 才重新筛选周边车站，避免 50× 倍速下每帧增删实体；标签屏幕布局每 200 ms 最多重算一次。
-- 标签防重叠：用当前相机把候选站投影到屏幕，最多保留 60 个互不重叠的站名。选省概览也使用同一防重叠逻辑，避免省域视图 88–235 个站名堆叠；没有通过防重叠的站点仍保留圆点。最近或前方站名不保证一定可见，密集站场需放大地图或查看站点圆点。
-- 选省预览的相机移动期间（`camera.moveStart` 到 `moveEnd`）隐藏站名标签、保留站点圆点，避免缩放/拖动时反复做屏幕布局和标签绘制；相机静止后重新计算并恢复标签。驾驶模式不受影响。
+- `StationLabelRenderer.ts` 负责三维地图车站图标和悬浮站名；`stationLabels.ts` 提供近邻筛选、站名截断和屏幕标签防重叠纯函数。选省概览/地图选点通过 `CesiumMap.showStations` 显示该省有坐标车站；进入驾驶后由 `CesiumMap.animate` 每帧把机车位置传给渲染器，自动切换到列车周边标注。返回主菜单、读档或重新进入驾驶时清理旧标注。
+- 车站点位改为 cnrail 图例图标，站名改为 cnrail 粗体/配色样式（见 `src/map/stationStyles.ts`）：图标是从 cnrail 地图 sprite (`wtrans2-general-default-zhcn`) 裁出的 2× PNG，位于 `media/station-icons/`；`station0` 重要枢纽（深藏青、粗体、20 px）、`station1` 主要车站（蓝、粗体、18 px）、`station2/4` 中等/小型客运站（蓝、16 px）、`station5` 无旅客服务（灰、14 px）、`marshaling_yard1/2` 编组站（棕黄、20/18 px）、`stationf1/2/5` 货运站（灰、18/16/14 px）、`signal_station` 线路所/信号站、`facility/depot/coach_yard` 设施（深灰、16 px）。标签用 FILL_AND_OUTLINE、类别颜色和 700/500 字重、白色半透明描边（宽 2 px）、无底板、锚点在图标上方 12 px，字号 16 px、碰撞框高 26 px；`stationLabelTextFor` 使用 `full_name`（旧版 `full_name` 已含“站”；cnrail 设施名如“西安机务段”不强行追加“站”）。cnrail 2.0 站点按 `category` 取样式；旧版/增强数据没有分类，按小型客运站（`station4`）回落；未知类别也回落，不写回数据。概览标签防重叠按类别优先（`station0` 等高优先级先于普通站）再按距屏幕中心距离排序；驾驶模式仍优先近处站点。实体与标签集合改用 `stationKey`（cnrail kid 或旧版电报码）作为键。
+- 缩放分级：`station5`（小型车站无旅客服务）、`stationf5` 和未知类别标注为 `detailOnly`；相机高度超过 `APP_CONFIG.stationLabels.detailMaxCameraHeight`（35,000 m，约省级概览/低缩放）时隐藏其图标和站名，降到约市级缩放（height ≤ 35 km）后重新显示。每帧 `StationLabelRenderer.update` 仅在跨阈值时切换 billboard，标签在候选筛选时跳过；`showOverview` 立即应用阈值，因此不会在省级概览出现大量灰色小站。
+- 距离与数量限制：驾驶时只在列车 20 km 内创建车站实体（`renderDistance`），图标和站名在 14 km 内显示（`displayDistance`），二者共用同一个 `NearFarScalar(11200, 1, 14000, 0)` 透明度带，从约 11.2 km 开始同步淡入/淡出到 14 km 完全透明；最多 120 个周边车站实体。列车移动超过 2 km 才重新筛选周边车站，避免 50× 倍速下每帧增删实体；标签屏幕布局每 200 ms 最多重算一次。
+- 标签防重叠：用当前相机把候选站投影到屏幕，最多保留 60 个互不重叠的站名。选省概览也使用同一防重叠逻辑，避免省域视图 88–235 个站名堆叠；没有通过防重叠的站点仍保留图标。最近或前方站名不保证一定可见，密集站场需放大地图或查看站点图标。
+- 选省预览的相机移动期间（`camera.moveStart` 到 `moveEnd`）保留当前站名标签（标签挂在站点实体上，随地图自然移动），不先隐藏文字；仅暂停屏幕空间防重叠重排，避免拖动/缩放时反复做整省投影造成卡顿；相机静止后立即重排并补上进入视野的站名。驾驶模式不受影响。
 - 相机后方和屏幕外的标签不参与布局；驾驶时超出 14 km 的标签也不参与。标签屏幕框使用估算字宽，补“站”后超过 14 字截断为“…站”；估算误差可能让边缘标签有数像素偏差。
 - 高德底图是 GCJ-02，车站标签仍使用 WGS84 坐标，由三维高德影像 provider 统一配准，不做二次 GCJ-02 转换。`StationDepartureMap` 的二维悬浮标签也改为显示具体站名，不再显示通用“车站”。
 
@@ -384,7 +389,14 @@ China-Railway-Train-Sim-Kimi/
 - 运行中切换：设置变更先持久化。驾驶中（`session.running`）只提示“返回主菜单后生效”，不重建仓库；返回主菜单或非驾驶状态下 `GameSession.setRailwayDataSource` 重建 `RailwayRepository` 并清空已加载省份、派生拓扑、限速/电气化缓存，避免新旧数据混用。新版索引不可用时保留旧仓库并提示。
 - HUD 使用 `currentSpeedLimit()` / `currentElectrification()`（按区段缓存）：新版显示 OSM `maxspeed`（纯数字或 `none`，超速 1 km/h 变红，仅警示不改动力学）和线路名后的“· 电气化 25kV AC 50Hz”；旧版没有标签，自然显示“未配置”且无后缀。`gauge/usage/service/tracks/railway:ref` 目前只读入 `RailProperties`，不参与拓扑或界面。
 - 2.0（来自cnrail）：`data/cnrail/`。`geojson/` 与正式分省文件的几何、顺序和 `osm_id` 完全一致，追加 `cnrail_class / cnrail_tracks / cnrail_id / cnrail_name / cnrail_source / cnrail_tile_type / cnrail_color`；分类来自 cnrail `rail` 矢量瓦片的 HSR/RR/R/F/NONE 与线路 API，并拆出名称含“城际”的 `intercity`，`LINK`/铁路渡轮归 `other`。`cnrail_tracks` 优先取线路 API 的 `lines`，多区段混合时退回瓦片类型的 `2` 后缀。站点 `stations.json` 含分类（station0…station5、stationf1/f2/f5、marshaling_yard1/2、signal_station、facility、depot、coach_yard）、运营路局、电报码、省市区和 `lineIds`；完整 `prev`/`next` 正线相邻站与线路终点方向在 `station_connections.json`（当前不随启动加载，预留），线路元数据/车站序列/里程/设计速度/电气化在 `lines.json`。`GameSession.setRailwayDataSource` 会同时换车站数据集并清空 stationCache；`App.selectProvince` 的省域预览与 `CesiumMap.showProvinceRailway` 按类别着色，双线略宽（实际驾驶轨道 `RailRenderer` 保持原版灰色钢轨，不按类别着色）；省域地图选点面板与车站始发弹窗有类别图例。cnrail 只通过矢量瓦片暴露几何且其几何取自 OSM，为保留精确拓扑、派生区段 ID 与 V1 存档，2.0 复用正式 OSM 几何而不复制瓦片几何；分类按线路名/最近瓦片区段匹配，`cnrail_source` 记录来源；设施只在车站附近 z15 瓦片采集；站点坐标用中文电报码匹配正式车站拟合仿射后转 WGS84。抓取/生成脚本为 `data/scripts/cnrail_common.py`、`crawl_cnrail.py`、`build_cnrail_dataset.py`，缓存 `data/cnrail/cache/` 被忽略；字段、颜色、统计和限制见 `data/cnrail/README.md`。
-- 构建：`vite.config.ts` 复制 `enriched/geojson`、`enriched/fgb`、`enriched/provinces_index.json` 以及 `cnrail/geojson`、`cnrail/stations.json`、`cnrail/lines.json`、`cnrail/station_connections.json`、`cnrail/provinces_index.json`、`cnrail/README.md` 到 `dist/data`，不复制 `cnrail/cache`；`verify-dist.mjs` 检查三套各 33 个省级 GeoJSON、增强 FGB 和 cnrail 数据文件存在。检查页仍只用正式数据，不注入 `BinaryFetcher`。
+- 构建：`vite.config.ts` 复制 `enriched/geojson`、`enriched/fgb`、`enriched/provinces_index.json` 以及 `cnrail/geojson`、`cnrail/stations.json`、`cnrail/lines.json`、`cnrail/station_connections.json`、`cnrail/provinces_index.json`、`cnrail/README.md` 到 `dist/data`，不复制 `cnrail/cache`；`verify-dist.mjs` 检查三套各 33 个省级 GeoJSON、增强 FGB 和 cnrail 数据文件存在。检查页现可选择三套线路数据类型，默认 2.0，并注入 `BinaryFetcher` 以支持增强 FGB；检查页的 `dataSources.ts` 独立决定默认值，不改变主应用设置中的默认旧版。
+
+### 4.19 游戏设置窗口：固定标题栏与左上角关闭按钮
+
+- 用户要求：游戏设置窗口的关闭“X”号始终显示在左上角，类似桌面窗口；内容滚动时关闭入口不能移出视野。
+- 实现：`SettingsPanel.vue` 顶层改为 `role="dialog"`、`aria-modal="true"`、`aria-labelledby="settings-title"`；关闭按钮移动到标题栏 DOM 顺序最前，补充 `type="button"`、`aria-label="关闭游戏设置"` 和 `title="关闭设置"`，标题包在 `.settings-heading` 中。
+- 布局：`src/style.css` 将 `.settings-panel` 改为纵向 flex 容器并禁止整窗滚动，`.settings-header` 不参与收缩；关闭按钮与标题栏左对齐，`.settings-panel .settings-body` 成为独立滚动区（`flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain`）。`SavePanel` 继续使用原整面板滚动，其他弹窗的 `.panel-header` 不变。
+- 验证：8062 + headless Chromium（Chromium 99，1440×900 与 375×667），桌面设置窗 720×810 px，正文 `clientHeight=701`、`scrollHeight=972`；滚动到底后关闭按钮视口矩形始终为 `x=389, y=74, 34×34`，标题栏不再随内容滚动；375 px 下关闭按钮位于 `x=33, y=56`，控制台无错误。`npm test` 34 文件 217 项通过，`npm run build`（含 `verify:dist`）通过。
 
 ## 5. GitHub Pages 构建与部署
 
@@ -1416,3 +1428,52 @@ D:/APPS/miniconda3/python.exe data/scripts/verify_outputs.py
 - 保留：`CesiumMap.showProvinceRailway` 的省域预览、`StationDepartureMap` 的始发 2D 图、`NewGamePanel` 地图图例和 `StationDepartureDialog` 线路类别图例仍按 cnrail 类别着色；`cnrail_tracks` 的双线/单线宽度只用于地图。
 - 验证：`tests/rail-renderer.test.ts` 新增“传入 `cnrailClass: 'hsr'` 区段，双钢轨仍为 `#828d86`”用例；`npm test` 33 文件 210 项通过；`npm run build` 含 `verify:dist` 通过；8062 省域预览等待 10 秒后仍显示六类彩色线，控制台无错误。
 - 提交位于 `cnrail-newline` 分支；README 与 data/README 已同步“地图按类别着色、驾驶轨道保持原版灰色”的说明。
+
+### 2026-12-25 — 检查页支持选择线路数据类型
+
+- 用户要求：`/dev/railway-check` 线路检查工具应能选择检查的线路数据类型，可检查多种不同类型的数据资料，默认检查 2.0 版。
+- 新增 `dev/railway-check/dataSources.ts`：集中提供三种检查数据类型（默认 `cnrail` 2.0、`enriched` 新版 OSM 增强、`formal` 旧版正式分省）及车站数据集映射。检查页默认值独立于主应用设置，主应用仍默认旧版；检查页不读写主应用的 `railwayData` 或 `localStorage`。
+- `Inspector.vue` 顶部新增“线路数据类型”下拉和说明；切换时重建 `RailwayRepository`/`RailNetwork`/`StationRepository`，清空已加载省份、断点、选中项和站点，再重新加载当前省份，不继承上一类型已加载的邻省。2.0 使用 `data/cnrail/stations.json`（9,241 条含设施），旧版/增强使用 `data/stations.json`（2,879 条）；注入 `BinaryFetcher` 后增强类型优先读取 `enriched/fgb/`，失败由仓库回退 GeoJSON。导出 JSON 增加数据源字段，文件名带类型后缀。
+- 验证：`npm test` 33 文件、212 项通过（`railway-check.test.ts` 新增 2 项）；`npm run build`（含 `verify:dist`）通过。8062 开发页与 `dist` 生产页均实测默认 2.0；切换增强请求 `enriched/fgb/320000-江苏省.fgb`，切换旧版请求正式 GeoJSON；站点数 9,241 ↔ 2,879 正确更新，导出 `railway-check-320000-cnrail.json` 含 `dataSource/dataSourceName/stationDataset`，控制台无错误。
+- 文档同步：`dev/railway-check/README.md`、根 `README.md`、`docs/RAILWAY-TOPOLOGY.md` 与本文件。本轮只改检查页、测试和文档，未修改正式线路/车站数据、主应用设置默认值、拓扑、动力学或 V1 存档；分支 `cnrail-newline`，改动尚未提交。
+
+### 2026-12-25 — 瓦片设置更名与选站/道岔独立
+
+- 用户要求：“三维地图瓦片”改为“游戏内地景瓦片”；原“选站与道岔界面底图”拆成两个独立设置——“选站界面瓦片”和“道岔界面瓦片”。
+- 改动 `src/config.ts`/`src/map/basemap.ts`：保留 `mapTiles`（游戏内地景）、`departureMapTiles`（选站界面：三维选站页 + 车站始发二维弹窗），新增 `GameSettings.junctionMapTiles`（道岔界面）；新增 `DEFAULT_JUNCTION_MAP_TILES`（默认 `amap-hybrid`，与选站候选列表共用）。
+- 改动 `src/core/storage.ts`：读取 `junctionMapTiles`，合法值保留；旧设置缺少该字段时继承旧 `departureMapTiles`（再否则默认），升级后两字段独立保存。
+- 改动 `src/components/SettingsPanel.vue`：开发者选项内三个独立下拉——“游戏内地景瓦片”“选站界面瓦片”“道岔界面瓦片”，各自说明适用范围；许可文案同步。
+- 改动 `src/App.vue`/`JunctionMap.vue`/`StationDepartureMap.vue`：`StationDepartureDialog` 继续使用 `departureMapTiles`，`JunctionDialog` 改用 `junctionMapTiles`，道岔地图缺省回落到 `DEFAULT_JUNCTION_MAP_TILES`；设置变更只对当前三维视图使用 `mapTiles`/`departureMapTiles`，道岔设置不影响三维地图。
+- 验证：8062 + headless Chromium 设置面板列出 `界面外观 / 铁路数据版本 / 游戏内地景瓦片 / 选站界面瓦片 / 道岔界面瓦片` 五个 `aria-label`；把选站改为 `baidu-street`、道岔改为 `arcgis-street` 后 localStorage 分别保存 `departureMapTiles:'baidu-street'`、`junctionMapTiles:'arcgis-street'`，`mapTiles` 保持 `amap-satellite`；旧共享字段迁移由 `tests/storage.test.ts` 覆盖。`npx vitest run tests` 33 文件、213 项通过；`npm run build`（含 verify:dist）通过。正式数据、拓扑、动力学与 V1 存档未修改。
+
+### 2026-12-26 — 选站地图车站图标与站名改为 cnrail 图例风格
+
+- 用户要求：选择出发位置右侧三维地图的车站点和站名参照“中国铁路地图”cnrail 的图例/图标和粗体、颜色样式；允许直接爬取素材。
+- 新增 `src/map/stationStyles.ts`：按 cnrail 地图样式 `wtrans2-general-default-zhcn` 的 `station-pax-01-LT`/`station-pax-245-LT` 规则映射类别到图标、文字颜色、粗体、图标尺寸和标签优先级；旧版/增强数据无分类时回落到 `station4` 小型客运站样式。
+- 新增 `media/station-icons/`：从 cnrail 地图 sprite（`@2x`）裁出的 14 个站点/设施 32 px PNG（station0/1/2/4/5、stationf1/2/5、marshaling_yard1/2、signal_station、railway_facility/depot/coach_yard），随 media 一起进入构建产物；`THIRD_PARTY_NOTICES.md` 与设置-数据来源说明补充来源/许可。
+- 改动 `StationLabelRenderer.ts`：Cesium `point` 7 px 圆点改为类别 `billboard`（14–20 px）；标签由深色底板/浅色字改为类别颜色、主要车站/枢纽/编组站/重要货运站粗体、白色半透明描边、无底板；概览标签优先级先按类别（枢纽/主要站优先）再按屏幕中心距离，驾驶仍按近处距离。
+- 改动 `tests/station-styles.test.ts`：覆盖主要类别颜色/粗体、设施图标、旧数据回落、优先级和图标文件存在；`tests` 34 文件 217 项通过。`npm run build` 通过（含 verify:dist，`dist/media/station-icons` 14 个图标）。
+- 验证：8062 + headless Chromium 1848×914，设置 `railwayData=cnrail` 选择北京市，右图 120 个有坐标车站显示 cnrail 图标/彩色粗体站名；蓝色客运站、灰色无旅客服务/线路所、棕色编组站、橙色枢纽图标和粗体深色/蓝色标签按图例区分；控制台无错误。旧版默认数据仍按小型客运站图标/蓝色标签回落，不改变车站数据、分类、拓扑、动力学或 V1 存档。
+
+### 2026-12-27 — 低缩放隐藏灰色小型车站
+
+- 用户要求：地图上大量灰色小型车站遮挡视线，在一定缩放等级之外不显示。
+- 改动 `src/config.ts`：新增 `stationLabels.detailMaxCameraHeight: 35_000`（相机高度阈值，约市级缩放）。
+- 改动 `src/map/stationStyles.ts`：`station5`（小型车站无旅客服务）、`stationf5`（小型货运站）与未知类别标记 `detailOnly: true`；其他类别、旧版回落 `station4` 不隐藏。
+- 改动 `StationLabelRenderer.ts`：`updateDetailVisibility()` 每帧比较相机高度，仅在跨越阈值时批量切换 `detailOnly` 站点的 `billboard.show`；低缩放时清掉其标签可见性，标签防重叠候选也跳过它们；`showOverview` 立即应用；升至市级阈值以下时强制下一次标签布局。驾驶视角高度远低于阈值，行为保持不变。
+- 验证：8062 + headless Chromium，`railwayData=cnrail` 选择北京市，省级概览相机高度 196,885 m、120 个站点中 53 个灰色小型站隐藏（`detailVisible=false`）；将相机拉近到 16,885 m 后 120 个站点全部显示（`detailVisible=true`），控制台无错误。`npx vitest run tests` 和 `npm run build` 通过。正式数据、类别、拓扑、动力学与 V1 存档未修改。
+
+### 2026-12-27 — 拖动地图时保持车站文字可见
+
+- 用户反馈：拖动鼠标平移地图时车站文字消失，移开鼠标后又出现。
+- 根因：`StationLabelRenderer.setCameraMoving(true)` 在 `camera.moveStart` 直接 `hideAll()`，`refreshVisibleLabels` 在移动期间也持续隐藏标签，直到 `moveEnd` 才恢复；这是为省域预览缩放性能加入的旧行为。
+- 修复：相机移动期间不再隐藏标签。标签挂在站点实体上，Cesium 会随地图自然移动；`setCameraMoving` 只记录状态，`refreshVisibleLabels` 在移动中直接暂停屏幕空间防重叠重排，`moveEnd` 后立即重新布局并补充进入视野的站名。避免拖动时每 200 ms 做整省投影，同时文字不再闪没。
+- 验证：8062 + headless Chromium，`railwayData=cnrail` 北京市预览；鼠标拖动前后相机高度 196,885→196,907 m，显示标签数保持 27→27（`cameraMoving=true` 时未隐藏），松手后重排为 28；控制台无错误。`npx vitest run tests` 34 文件 217 项通过，`npm run build` 通过。正式数据、拓扑、动力学与 V1 存档未修改。
+
+### 2026-12-28 — 游戏设置窗口固定标题栏与左上角关闭按钮
+
+- 用户要求：游戏设置窗口的关闭“X”号始终显示在左上角，类似桌面窗口；滚动设置内容时关闭入口不能滚出视野。
+- 改动 `src/components/SettingsPanel.vue`：关闭按钮移到标题栏左侧并补充 `type="button"`、`aria-label="关闭游戏设置"`、`title="关闭设置"`；顶层增加 `role="dialog"`、`aria-modal="true"`、`aria-labelledby="settings-title"`，标题包在 `.settings-heading` 中。
+- 改动 `src/style.css`：`.settings-panel` 改为纵向 flex 且整窗不再滚动；`.settings-header` 固定不收缩，关闭按钮与标题左对齐；`.settings-body` 在设置窗内独立纵向滚动（`flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain`）。`SavePanel` 及其他弹窗的滚动和标题栏样式未改。
+- 验证：8062 + headless Chromium（Chromium 99，1440×900 与 375×667），桌面设置窗 720×810 px，正文 `clientHeight=701`、`scrollHeight=972`；滚动到底前后关闭按钮视口位置保持 `x=389, y=74`（34×34 px），标题栏不随内容移动；375 px 下关闭按钮位于 `x=33, y=56`，控制台无错误。`npm test` 34 文件 217 项通过；`npm run build`（含 `verify:dist`）通过。
+- 范围：仅改动设置窗组件与样式、文档；未改正式数据、设置结构、拓扑、动力学、Cesium 相机或 V1 存档。分支 `cnrail-newline`，本轮改动尚未提交，工作区保留此前 cnrail 相关未提交修改。

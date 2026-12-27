@@ -39,6 +39,8 @@ button { -webkit-tap-highlight-color: transparent; }
 .load-block { padding: 16px 22px; border-bottom: 1px solid var(--line); }
 .field { display: block; }
 .field > span { display: block; margin-bottom: 7px; color: var(--muted); font-size: 10px; letter-spacing: .6px; }
+.field + .field { margin-top: 11px; }
+.field-hint { display: block; margin-top: 5px; color: #7f8b7b; font-size: 9px; line-height: 1.55; }
 select { width: 100%; padding: 10px 11px; border: 1px solid #394237; border-radius: 0; color: #e7eee2; background: #101610; font-size: 12px; }
 .neighbor-toggle { display: flex; align-items: center; gap: 8px; margin: 11px 0; color: #b4beb0; font-size: 10px; cursor: pointer; }
 .neighbor-toggle input { accent-color: var(--accent); }

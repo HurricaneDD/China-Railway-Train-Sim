@@ -53,6 +53,9 @@ SOFTWARE.
   OpenStreetMap. To preserve the simulator's existing precise topology and V1
   segment IDs, the cnrail data version reuses the per-province OpenStreetMap
   geometry and adds cnrail classification attributes.
+- Station marker icons: cropped from the cnrail map sprite (`wtrans2-general-default-zhcn`)
+  and stored under `media/station-icons/`; label colors/bold weights follow the same
+  cnrail style. Used only for map display.
 - License for cnrail content: Creative Commons Attribution-ShareAlike 4.0
   International (CC BY-SA 4.0), except images and other material with noted
   exceptions. See <https://creativecommons.org/licenses/by-sa/4.0/deed.zh-hans>.

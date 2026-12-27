@@ -116,8 +116,12 @@ export function loadSettings(): GameSettings {
       ...DEFAULT_SETTINGS,
       ...values,
       mapTiles: isMapTileId(values.mapTiles) ? values.mapTiles : DEFAULT_SETTINGS.mapTiles,
-      // 旧设置没有 departureMapTiles（选站/道岔弹窗共用底图）：默认高德卫星带路网；未知值同样回落。
+      // 旧设置没有 departureMapTiles（选站界面底图）：默认高德卫星带路网；未知值同样回落。
       departureMapTiles: isDialogMapTileId(values.departureMapTiles) ? values.departureMapTiles : DEFAULT_SETTINGS.departureMapTiles,
+      // 道岔界面原先与选站共用 departureMapTiles；没有 junctionMapTiles 的旧设置先继承旧值，保持升级前后一致。
+      junctionMapTiles: isDialogMapTileId(values.junctionMapTiles)
+        ? values.junctionMapTiles
+        : (isDialogMapTileId(values.departureMapTiles) ? values.departureMapTiles : DEFAULT_SETTINGS.junctionMapTiles),
       // 旧设置没有 railwayData：默认旧版正式数据；未知值同样回落。
       railwayData: isRailwayDataSource(values.railwayData) ? values.railwayData : DEFAULT_SETTINGS.railwayData,
       theme: isThemeMode(values.theme) ? values.theme : DEFAULT_SETTINGS.theme,

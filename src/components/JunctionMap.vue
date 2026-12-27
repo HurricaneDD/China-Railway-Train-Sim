@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { JunctionRequest, LonLat } from '../types';
-import { BASEMAPS, DEFAULT_DIALOG_MAP_TILES, type BasemapProvider, type DialogMapTileId } from '../map/basemap';
+import { BASEMAPS, DEFAULT_JUNCTION_MAP_TILES, type BasemapProvider, type DialogMapTileId } from '../map/basemap';
 import { BasemapTiles, drawMapBackground, drawNorthArrow, drawScaleBar } from '../map/canvasLayer';
 import { closestScreenPath, fitLonLatPaths, panViewBy, pinchView, pointAtPathFraction, screenOf, zoomViewAt, type MapView, type ScreenPath, type ScreenPoint } from '../map/junctionMap';
 import { wgs84ToGcj02, gcj02ToWgs84 } from '../utils/gcj02';
@@ -13,8 +13,8 @@ const emit = defineEmits<{ select: [segmentId: string] }>();
 
 const host = ref<HTMLDivElement>();
 const canvas = ref<HTMLCanvasElement>();
-/** Basemap comes from the shared `departureMapTiles` setting; no in-map toggle. */
-const basemap = ref<DialogMapTileId>(props.tiles ?? DEFAULT_DIALOG_MAP_TILES);
+/** Basemap comes from the separate `junctionMapTiles` setting; no in-map toggle. */
+const basemap = ref<DialogMapTileId>(props.tiles ?? DEFAULT_JUNCTION_MAP_TILES);
 const hoverId = ref<string>();
 const tileState = ref<'loading' | 'ready' | 'error'>('loading');
 const size = ref({ width: 0, height: 0 });
