@@ -1479,3 +1479,13 @@ D:/APPS/miniconda3/python.exe data/scripts/verify_outputs.py
 - 改动 `src/style.css`：`.settings-panel` 改为纵向 flex 且整窗不再滚动；`.settings-header` 固定不收缩，关闭按钮与标题左对齐；`.settings-body` 在设置窗内独立纵向滚动（`flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain`）。`SavePanel` 及其他弹窗的滚动和标题栏样式未改。
 - 验证：8062 + headless Chromium（Chromium 99，1440×900 与 375×667），桌面设置窗 720×810 px，正文 `clientHeight=701`、`scrollHeight=972`；滚动到底前后关闭按钮视口位置保持 `x=389, y=74`（34×34 px），标题栏不随内容移动；375 px 下关闭按钮位于 `x=33, y=56`，控制台无错误。`npm test` 34 文件 217 项通过；`npm run build`（含 `verify:dist`）通过。
 - 范围：仅改动设置窗组件与样式、文档；未改正式数据、设置结构、拓扑、动力学、Cesium 相机或 V1 存档。分支 `cnrail-newline`，本轮改动尚未提交，工作区保留此前 cnrail 相关未提交修改。
+
+### 2026-12-28 — 分支合并、2.0 数据拆分与 2.0 (cnrail) 增量线路
+
+- 用户要求：把当前正在修改的新地图分支并入 `drive` 和 `main`；把现有 2.0 线路改名为“2.0 仅车站设施”，新增线路数据类型“2.0 (cnrail)”；新线路数据全盘按 cnrail、采用增量方案并在当前新分支修改。
+- 合并/分支：`cnrail-newline` 的 `c577811`（包含车站图标/地图数据选择器等当时工作）已合入 `drive` 与 `main`。本轮 2.0 拆分和完整线路数据继续只在 `cnrail-newline`，提交 `0fdf070`，未并入 `drive`/`main`。上一时段的未提交工作已随 `c577811` 提交。
+- 代码：`RailwayDataSource` 增加 `cnrailFull`；设置/检查页选项改为四项：旧版、新版、`2.0 仅车站设施`（原 `cnrail`）、`2.0 (cnrail)`（`cnrailFull`）。`isCnrailDataSource()` 让两种 2.0 都切换 `data/cnrail/stations.json`；`cnrailFull` 读取 `data/cnrail-full/provinces_index.json`，索引合并支持更新计数并保留追加新省级条目的能力（当前数据未使用）。检查页默认改为 `cnrailFull`，主应用默认仍 `formal`。省选地图禁用省文案由“暂无车站数据”改为“暂无线路数据”。
+- 数据：新增 `data/cnrail-full/`（33 省、186 MB），以 `data/cnrail/geojson` 为基础按原顺序复制，在各省末尾追加 61 个增量要素（15,624 个线段，覆盖 55 条基础线路），既有要素的顺序/`osm_id`/区段 ID 保持不变；索引、README、`incremental_manifest.json`、复制自 `data/cnrail/` 的 `lines.json`/`station_connections.json` 一并加入。生成脚本 `data/scripts/build_cnrail_full_dataset.py`，裁剪参考边界 `data/scripts/china_province_full.geojson`（China-GeoData MIT）。
+- 增量方法：cnrail z10 名称对比正式 OSM 名称得到 297 个名称缺口，剔除 8 个基础线路名已存在的桥隧/结构分段后为 226 个目标基础线路；沿目标 z10 几何抓取 z14 `rail` 瓦片（当前缓存阶段扫描 4,444 个非空 z14 rail 瓦片），按已有 OSM 采样点 250 m 邻域计算覆盖率；基础覆盖率 ≥ 0.80 不重复添加（168 条），< 0.30 整条加入，0.30–0.80 仅加入自身覆盖率 < 0.50 的 z14 分段。新几何按省合并为 `MultiLineString`，分类/轨道数优先取 `lines.json` API；新要素带 `cnrail_source=incremental`、`cnrail_class`、`cnrail_name` 等。新增线名包括兰张、包西、西延、西渝、贵南、盘兴、渝厦、沪渝蓉、杭温、杭衢、池黄、宜兴、淮蚌、淮阜、荆荆、襄荆、广湛、广惠城际、怀兴城际等。
+- 已知边界：cnrail 车站/线路 API 有 253 个台湾车站和 14 条含台湾车站的 API 线路，但其当前 z14/z15 瓦片在台湾只有 `water` 图层、没有 `rail` 图层，无法提取线路几何；`cnrail-full` 实际仍为 33 省，台湾保持无线路索引、不可选。168 条高覆盖率基础线路（大量为既有线路的通名/别名）不重复添加、不重命名；未导入未命名站线/场线；新线路拓扑仅依赖几何端点，未额外生成与既有线路的联络接入。
+- 验证：`npm test` 34 文件、218 项通过；`npm run build`（含 `verify:dist`）通过，检查 33 省 `/cnrail-full` 数据。8062 + headless Chromium：设置显示四项、默认仍 `formal`；切到 `2.0 (cnrail)` 后 `railway.source=cnrailFull`、车站数据集 `cnrail`（9,241 条）；选择甘肃省后加载 `cnrail-full/geojson/620000-甘肃省.geojson`，9,997 个区段中 532 个 `cnrail_source=incremental`，其中 433 个名为“兰张高速线”，控制台无错误；切回刷新后无残留 HMR 报错。
