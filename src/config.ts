@@ -161,25 +161,25 @@ export type SimulationSpeed = (typeof APP_CONFIG.simulation.speedOptions)[number
 
 /**
  * 线路与车站数据版本（“铁路数据版本”）：
- * - `formal`：正式分省 GeoJSON（`data/geojson/`），即旧版，默认；
+ * - `formal`：正式分省 GeoJSON（`data/geojson/`），即 0.1 demo；
  * - `enriched`：OSM 标签增强数据（`data/enriched/`），优先 FlatGeobuf，失败逐级回退；
  * - `cnrail`：2.0 仅车站设施（`data/cnrail/`），沿用原分省 OSM 线路几何，追加 cnrail 线路分类/双线单线，
  *   并把省界选站与驾驶周边车站切换到 cnrail 车站/设施数据集；
  * - `cnrailFull`：2.0 (cnrail)（`data/cnrail-full/`），在 `cnrail` 基础上增量补齐 cnrail 缺失线路几何，
  *   同样使用 cnrail 车站/设施数据集。
- * - `osm3`：3.0（`data/osm3/`），用更新版本的 OSM 全量分省几何整体替换线路几何，再继承 cnrail 分类/车站
- *   并保留仍缺失的 2.0 cnrail 增量线路；区段 ID 与旧版不同，旧存档需切回 2.0/旧版。
+ * - `osm3`：3.0（`data/osm3/`，默认），用更新版本的 OSM 全量分省几何整体替换线路几何，再继承 cnrail 分类/车站
+ *   并保留仍缺失的 2.0 cnrail 增量线路；区段 ID 与 0.1 demo/2.0 不同，旧存档需切回 0.1 demo/2.0。
  * formal/enriched 的几何与要素顺序完全一致；cnrail 保留原几何，cnrailFull 只追加缺失线路；
  * osm3 使用新的 OSM 基础几何和顺序。
  */
 export type RailwayDataSource = 'formal' | 'enriched' | 'cnrail' | 'cnrailFull' | 'osm3';
 
 export const RAILWAY_DATA_SOURCE_OPTIONS = [
-  { id: 'formal', name: '旧版（默认）', description: '正式分省线路与 12306 车站资料' },
-  { id: 'enriched', name: '新版（OSM 增强）', description: 'OSM 标签增强线路，车站资料不变' },
+  { id: 'formal', name: '0.1 demo', description: '正式分省线路与 12306 车站资料' },
+  { id: 'enriched', name: '1.0 OSM增强', description: 'OSM 标签增强线路（限速/电气化），车站资料不变' },
   { id: 'cnrail', name: '2.0 仅车站设施', description: '原有分省线路几何 + cnrail 车站/设施资料' },
   { id: 'cnrailFull', name: '2.0 (cnrail)', description: '增量补齐 cnrail 线路后的完整线路 + cnrail 车站/设施资料' },
-  { id: 'osm3', name: '3.0', description: '更新 OSM 全量分省几何 + cnrail 分类/车站（区段 ID 与旧版不兼容）' },
+  { id: 'osm3', name: '3.0', description: '默认：更新 OSM 全量分省几何 + cnrail 分类/车站（区段 ID 与 0.1 demo/2.0 不兼容）' },
 ] as const satisfies ReadonlyArray<{ id: RailwayDataSource; name: string; description: string }>;
 
 export function isRailwayDataSource(value: unknown): value is RailwayDataSource {
@@ -227,7 +227,7 @@ export interface GameSettings {
   departureMapTiles: DialogMapTileId;
   /** 道岔界面瓦片：仅用于“过道岔选择方向”二维弹窗。 */
   junctionMapTiles: DialogMapTileId;
-  /** 线路与车站数据版本；默认旧版正式数据，新版需要对应 data/enriched/ 或 data/cnrail/ 已部署。 */
+  /** 线路与车站数据版本；默认 3.0，其他版本需对应数据已部署。 */
   railwayData: RailwayDataSource;
   /** 界面主题：默认跟随系统，也可固定浅色/深色。 */
   theme: ThemeMode;
@@ -249,8 +249,8 @@ export const DEFAULT_SETTINGS: GameSettings = {
   mapTiles: DEFAULT_MAP_TILES,
   departureMapTiles: DEFAULT_DIALOG_MAP_TILES,
   junctionMapTiles: DEFAULT_JUNCTION_MAP_TILES,
-  // 旧版正式数据保持默认，避免未部署增强数据的构建或离线副本加载失败。
-  railwayData: 'formal',
+  // 3.0 是新的默认线路数据；旧版与 2.0 仍保留，可手动切换。
+  railwayData: 'osm3',
   theme: 'system',
   settingsVersion: SETTINGS_VERSION,
   // 直接进入游戏即跟随设备现实时间，并自动开启昼夜更替；用户仍可在“时间”菜单关闭。

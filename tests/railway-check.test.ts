@@ -65,6 +65,8 @@ describe('线路检查数据类型', () => {
     expect(inspectorDataSourceLabel('osm3')).toBe('3.0');
     expect(inspectorDataSourceLabel('cnrailFull')).toBe('2.0 (cnrail)');
     expect(inspectorDataSourceLabel('cnrail')).toBe('2.0 仅车站设施');
+    expect(inspectorDataSourceLabel('enriched')).toBe('1.0 OSM增强');
+    expect(inspectorDataSourceLabel('formal')).toBe('0.1 demo');
     expect(INSPECTOR_DATA_SOURCE_OPTIONS[0]).toMatchObject({ id: 'osm3', name: '3.0' });
     expect(INSPECTOR_DATA_SOURCE_OPTIONS.every(option => option.description)).toBe(true);
   });

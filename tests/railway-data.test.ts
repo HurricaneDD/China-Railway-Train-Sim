@@ -238,6 +238,6 @@ describe('运行中切换铁路数据版本', () => {
     const session = new GameSession();
     session.running = true;
     await expect(session.setRailwayDataSource('enriched')).rejects.toThrow('返回主菜单');
-    expect(session.railway.source).toBe('formal');
+    expect(session.railway.source).toBe('osm3');
   });
 });

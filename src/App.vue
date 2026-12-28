@@ -22,7 +22,7 @@ import type { CesiumMap } from './map/CesiumMap';
 import type { CameraMode, GameSave, LonLat, Reverser, Station, StationDeparture, StationDepartureLine } from './types';
 import { compassDirection, distance } from './utils/geo';
 
-// 先读取设置，再用其中的铁路数据版本构造会话；旧版正式数据是默认值。
+// 先读取设置，再用其中的铁路数据版本构造会话；3.0 是默认值。
 const settings = ref<GameSettings>(loadSettings());
 const session = new GameSession({ railwayData: settings.value.railwayData });
 const horn = new HornAudio();
@@ -275,7 +275,7 @@ let railwaySwitch: Promise<void> = Promise.resolve();
 
 /**
  * 应用铁路数据版本：重建线路仓库并清空已加载省份、派生拓扑与限速缓存。
- * 驾驶中（session.running）不切换，留到返回主菜单时执行；新版数据缺失时加载链自动回退正式数据。
+ * 驾驶中（session.running）不切换，留到返回主菜单时执行；1.0 OSM增强数据缺失时加载链自动回退正式数据。
  */
 async function applyRailwayDataSource(source: RailwayDataSource): Promise<void> {
   if (session.railway.source === source || session.running) return;

@@ -80,7 +80,7 @@ it('全部33省按需文件原始几何一致性、索引与代表车站吸附�
   for (const stationName of ['南京南', '广州南', '乌鲁木齐']) {
     const station = stations.find(station => station.name === stationName)!;
     expect(station).toBeDefined();
-    const session = new GameSession();
+    const session = new GameSession({ railwayData: 'formal' });
     Object.defineProperty(session.railway, 'network', { value: network });
     session.railway.provinces = provinces;
     session.stations.stations = stations;

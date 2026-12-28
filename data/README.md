@@ -298,9 +298,9 @@ python outputs/scripts/check_datum.py       # 可选，坐标基准探测（需 
 
 ---
 
-## 八、可选新版线路数据（`enriched/`）
+## 八、1.0 OSM增强线路数据（`enriched/`）
 
-`enriched/` 是**可选**的增强线路数据，正式 `data/` 目录（第一至七节）不因它改动；设置里“铁路数据版本”默认仍为旧版正式数据。
+`enriched/` 是**可选**的增强线路数据，正式 `data/` 目录（第一至七节）不因它改动；设置里“铁路数据版本”默认采用 3.0，可在设置中切回 0.1 demo。
 
 - 内容：`enriched/geojson/`（33 省，几何与正式分省文件逐要素一致，仅在 `properties` 追加存在的 OSM 标签）、`enriched/fgb/`（同内容的 FlatGeobuf 副本）、`enriched/provinces_index.json`（每省标签覆盖率、未匹配数与 OSM 数据时间戳）。
 - 追加标签：`maxspeed`、`electrified`、`voltage`、`frequency`、`gauge`、`usage`、`service`、`tracks`、`railway:ref`。原 8 字段、要素顺序、坐标、`osm_id` 与派生区段 ID 均不变，V1 存档兼容。
@@ -340,12 +340,12 @@ python outputs/scripts/check_datum.py       # 可选，坐标基准探测（需 
 
 ## 十一、3.0 全量 OSM 分省线路（`osm3/`）
 
-- 目标：按用户选择的“整体替换方案”，用更新的 OSM 全量分省几何替换旧正式/2.0 线路几何。新版本称为 **3.0**，不改写 2.0 系列；2.0/旧版仍保留。
+- 目标：按用户选择的“整体替换方案”，用更新的 OSM 全量分省几何替换 0.1 demo/2.0 线路几何。新版本称为 **3.0**，不改写 2.0 系列；2.0/0.1 demo 仍保留。
 - 来源：本机全量中国 OSM PBF（`china-latest.osm.pbf`，OSM France 中国提取系列，数据复制时间 `2025-08-12T20:21:30Z`；ODbL 1.0）；线路分类/车站继承 `data/cnrail` 与 `data/cnrail-full`（cnrail CC BY-SA 4.0）。
 - 内容：`osm3/geojson/`（33 省，全部在用 `railway=rail|light_rail|subway|tram|monorail|miniature|narrow_gauge|funicular` way 按省裁剪）、`osm3/provinces_index.json`、`osm3/manifest.json`、`osm3/README.md`、复制的 `lines.json` / `station_connections.json`。车站共享 `data/cnrail/stations.json`。
 - 方法：每条 OSM way 转为 feature；按 `osm_id` 继承 2.0 的 `cnrail_*` 属性，否则按名称继承，再否则按唯一 cnrail API、z10 名称类型、保守规则补齐。要素按 OSM way id 升序排列，重排后区段 ID 全部变化；2.0 中仍未被新 OSM 覆盖的 cnrail 增量要素追加在省文件末尾。
 - 结果：基础 402,633 个要素 + 16 个仍缺失的 cnrail 增量要素 = **402,649** 个要素，2,885,630 个坐标点；相对旧正式 324,634 个要素增加 78,015 个。33 省；分类来源和增量名单见 `osm3/README.md` / `osm3/manifest.json`。
-- 存档：V1 存档新增可选 `railwayData` 来源字段；`formal/enriched/cnrail/cnrailFull` 的旧存档可互读，`osm3` 存档与旧版不能互读。`GameSession.restore` 在加载前拒绝版本不匹配，避免同序号区段被静默读错。
-- 构建：`vite.config.ts` 复制 `osm3/geojson`、`osm3/provinces_index.json`、`osm3/README.md`、`osm3/lines.json`、`osm3/station_connections.json`、`osm3/manifest.json`；`verify-dist.mjs` 检查 33 个省文件。检查页默认改为 3.0；主应用默认仍为旧版正式。
+- 存档：V1 存档新增可选 `railwayData` 来源字段；`formal/enriched/cnrail/cnrailFull` 的旧存档可互读，`osm3` 存档与 0.1 demo/2.0 不能互读。`GameSession.restore` 在加载前拒绝版本不匹配，避免同序号区段被静默读错。
+- 构建：`vite.config.ts` 复制 `osm3/geojson`、`osm3/provinces_index.json`、`osm3/README.md`、`osm3/lines.json`、`osm3/station_connections.json`、`osm3/manifest.json`；`verify-dist.mjs` 检查 33 个省文件。检查页默认改为 3.0；主应用默认已改为 3.0。
 - 边界：目前 OSM 中国提取不含台湾 rail 图层；3.0 仍为 33 省。PBF 快照为 2025-08，2.0 cnrail 分类版本为 2026-11，3.0 是两者的组合。大量未命名站场/服务线在 cnrail 数据中无对应记录，使用 `fallback` 分类。
-- 拓扑：用与驾驶相同的 `RailNetwork` 拓扑引擎加载 3.0 全部 33 省；376,263 个区段、466,721 个节点；`isolated` 端点组 5,460（占区段 1.45%，旧正式 1.79%）、弱连通分量 2,742（占 0.73%，旧正式 0.88%）、被过滤连接 10,409（2.77%，旧正式 2.72%）、属性冲突连接 108（旧正式 122）。绝对断点随区段数增加 25.8% 而增加，按比例看既有拓扑指标没有系统性恶化；未发现需要伪造联络线的提取缺陷。完整报告见 `osm3/topology_report.json`，旧版/2.0 的断点列表不能直接用于 3.0。
+- 拓扑：用与驾驶相同的 `RailNetwork` 拓扑引擎加载 3.0 全部 33 省；376,263 个区段、466,721 个节点；`isolated` 端点组 5,460（占区段 1.45%，0.1 demo 1.79%）、弱连通分量 2,742（占 0.73%，0.1 demo 0.88%）、被过滤连接 10,409（2.77%，0.1 demo 2.72%）、属性冲突连接 108（0.1 demo 122）。绝对断点随区段数增加 25.8% 而增加，按比例看既有拓扑指标没有系统性恶化；未发现需要伪造联络线的提取缺陷。完整报告见 `osm3/topology_report.json`，0.1 demo/2.0 的断点列表不能直接用于 3.0。

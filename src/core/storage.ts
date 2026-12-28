@@ -123,7 +123,7 @@ export function loadSettings(): GameSettings {
       junctionMapTiles: isDialogMapTileId(values.junctionMapTiles)
         ? values.junctionMapTiles
         : (isDialogMapTileId(values.departureMapTiles) ? values.departureMapTiles : DEFAULT_SETTINGS.junctionMapTiles),
-      // 旧设置没有 railwayData：默认旧版正式数据；未知值同样回落。
+      // 旧设置没有 railwayData：默认 3.0；未知值同样回落。
       railwayData: isRailwayDataSource(values.railwayData) ? values.railwayData : DEFAULT_SETTINGS.railwayData,
       theme: isThemeMode(values.theme) ? values.theme : DEFAULT_SETTINGS.theme,
       settingsVersion: SETTINGS_VERSION,

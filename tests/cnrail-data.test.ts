@@ -29,13 +29,15 @@ function cnFeature() {
 }
 
 describe('cnrail 2.0 数据版本', () => {
-  it('在设置选项中提供友好名称且保留旧版本', () => {
+  it('在设置选项中提供 0.1 demo / 1.0 OSM增强 / 2.0 / 3.0 名称', () => {
     expect(isRailwayDataSource('cnrail')).toBe(true);
     expect(isRailwayDataSource('cnrailFull')).toBe(true);
     expect(isRailwayDataSource('osm3')).toBe(true);
     expect(isRailwayDataSource('formal')).toBe(true);
     expect(isRailwayDataSource('enriched')).toBe(true);
     expect(isRailwayDataSource('future')).toBe(false);
+    expect(railwayDataSourceName('formal')).toBe('0.1 demo');
+    expect(railwayDataSourceName('enriched')).toBe('1.0 OSM增强');
     expect(railwayDataSourceName('cnrail')).toBe('2.0 仅车站设施');
     expect(railwayDataSourceName('cnrailFull')).toBe('2.0 (cnrail)');
     expect(railwayDataSourceName('osm3')).toBe('3.0');

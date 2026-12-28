@@ -58,15 +58,15 @@ export class GameSession {
   private electrificationCache = new Map<string, Electrification>();
 
   constructor(options: { railwayData?: RailwayDataSource } = {}) {
-    const source = options.railwayData ?? 'formal';
+    const source = options.railwayData ?? 'osm3';
     this.railway = new RailwayRepository(undefined, undefined, { source });
     this.stations = new StationRepository(undefined, isCnrailDataSource(source) ? 'cnrail' : 'formal');
   }
 
   /**
-   * 切换线路与车站数据版本（旧版正式数据 / OSM 增强 / cnrail 2.0 两种类型）。
+   * 切换线路与车站数据版本（0.1 demo / 1.0 OSM增强 / cnrail 2.0 两种类型 / 3.0）。
    * 会重建线路仓库并重新读取索引；当版本要求不同车站数据集（cnrail 与
-   * 旧版/增强）时也重新加载车站。全部加载成功后才替换当前数据，驾驶中
+   * 0.1 demo/1.0 OSM增强）时也重新加载车站。全部加载成功后才替换当前数据，驾驶中
    * 不允许切换，需先返回主菜单。
    */
   async setRailwayDataSource(source: RailwayDataSource): Promise<boolean> {

@@ -8,7 +8,7 @@ import { validateGameSave } from '../src/core/storage';
 
 // Deterministic geometry fixtures, not evidence of real-world route availability.
 function sessionOnLine(length = 3000, split = 1000, initialize = true) {
-  const session = new GameSession();
+  const session = new GameSession({ railwayData: 'formal' });
   let previousNode = '';
   for (let i = 0; i < length / split; i++) {
     const points = [{ lon: 118 + i * split / 111195, lat: 0 }, { lon: 118 + (i + 1) * split / 111195, lat: 0 }];
@@ -34,6 +34,12 @@ function sessionOnLine(length = 3000, split = 1000, initialize = true) {
 }
 
 afterEach(() => vi.unstubAllGlobals());
+
+it('默认采用 3.0 线路与 cnrail 车站/设施数据集', () => {
+  const session = new GameSession();
+  expect(session.railway.source).toBe('osm3');
+  expect(session.stations.dataset).toBe('cnrail');
+});
 
 describe('驾驶与编组', () => {
   it('默认辅助接入会话，驻车和制动输入在下一物理步优先撤销', () => {
@@ -87,7 +93,7 @@ describe('驾驶与编组', () => {
     session.stop();
   });
 
-  it('拒绝跨 3.0/旧版区段版本的读档，旧存档无版本字段时在 3.0 下也拒绝', async () => {
+  it('拒绝跨 3.0/0.1 demo 区段版本的读档，旧存档无版本字段时在 3.0 下也拒绝', async () => {
     const { session } = sessionOnLine();
     const save = session.createSave('版本检查');
     await expect(session.restore({ ...save, railwayData: 'osm3' })).rejects.toThrow('数据版本');

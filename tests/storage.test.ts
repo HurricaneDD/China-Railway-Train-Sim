@@ -162,14 +162,14 @@ describe('世界时钟设置迁移', () => {
 });
 
 describe('铁路数据版本设置迁移', () => {
-  it('旧设置没有 railwayData 时默认旧版正式数据', () => {
+  it('旧设置没有 railwayData 时默认采用 3.0', () => {
     vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ sound: false }), setItem: vi.fn() });
-    expect(loadSettings()).toMatchObject({ sound: false, railwayData: 'formal' });
+    expect(loadSettings()).toMatchObject({ sound: false, railwayData: 'osm3' });
   });
 
-  it('未知版本值回落旧版，合法值保留', () => {
+  it('未知版本值回落默认 3.0，合法值保留', () => {
     vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ railwayData: 'future' }), setItem: vi.fn() });
-    expect(loadSettings().railwayData).toBe('formal');
+    expect(loadSettings().railwayData).toBe('osm3');
 
     vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ railwayData: 'enriched' }), setItem: vi.fn() });
     expect(loadSettings().railwayData).toBe('enriched');
