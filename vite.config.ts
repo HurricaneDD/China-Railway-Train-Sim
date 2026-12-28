@@ -15,6 +15,9 @@ function railwayData(): Plugin {
     // 2.0 (cnrail)：在 cnrail 基础上增量补齐线路的完整线路 GeoJSON 与索引。
     'cnrail-full/geojson', 'cnrail-full/provinces_index.json', 'cnrail-full/README.md',
     'cnrail-full/lines.json', 'cnrail-full/station_connections.json', 'cnrail-full/incremental_manifest.json',
+    // 3.0：全量 OSM 分省几何 + cnrail 分类/车站。
+    'osm3/geojson', 'osm3/provinces_index.json', 'osm3/README.md',
+    'osm3/lines.json', 'osm3/station_connections.json', 'osm3/manifest.json', 'osm3/topology_report.json',
   ];
   return {
     name: 'railway-data',

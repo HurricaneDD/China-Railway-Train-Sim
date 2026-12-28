@@ -1,3 +1,4 @@
+import type { RailwayDataSource } from './config';
 import type { CnrailLineClass } from './data/cnrailLines';
 
 export interface LonLat {
@@ -280,6 +281,8 @@ export interface GameSave {
   name: string;
   version: 1;
   savedAt: string;
+  /** 可选：创建存档时使用的线路数据版本；旧存档没有该字段。 */
+  railwayData?: RailwayDataSource;
   position: SavePosition;
   train: TrainState;
   elapsed: number;

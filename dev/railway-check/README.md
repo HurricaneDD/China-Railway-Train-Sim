@@ -1,6 +1,6 @@
 # 线路人工检查（dev/railway-check）
 
-这是一个独立的线路拓扑人工检查页，用于分省核对线路数据中的正线断点、被过滤的端点连接和桥隧/层级过渡。页面可切换旧版正式、OSM 增强、“2.0 仅车站设施”和 2.0 (cnrail) 四种线路数据类型，**默认检查 2.0 (cnrail)**；只读取 `data/`，不修改原始数据、不生成存档，也不参与驾驶。
+这是一个独立的线路拓扑人工检查页，用于分省核对线路数据中的正线断点、被过滤的端点连接和桥隧/层级过渡。页面可切换旧版正式、OSM 增强、“2.0 仅车站设施”、“2.0 (cnrail)”和 3.0 五种线路数据类型，**默认检查 3.0**；只读取 `data/`，不修改原始数据、不生成存档，也不参与驾驶。
 
 ## 打开方式
 
@@ -18,19 +18,20 @@ npm run dev
 
 ## 线路数据类型
 
-页面顶部“线路数据类型”下拉提供与主应用一致的四套数据：
+页面顶部“线路数据类型”下拉提供与主应用一致的五套数据：
 
 | 值 | 页面名称 | 线路文件 | 车站/设施文件 |
 |---|---|---|---|
-| `cnrailFull` | **2.0 (cnrail)**，默认 | `data/cnrail-full/geojson/<adcode>-<省份>.geojson`（当前 cnrail 瓦片源不含台湾 rail 图层，为 33 省） | `data/cnrail/stations.json`（9,241 条，含设施） |
+| `osm3` | **3.0**，默认 | `data/osm3/geojson/<adcode>-<省份>.geojson`（33 省；全量 OSM 新几何与新 ID） | `data/cnrail/stations.json`（9,241 条，含设施） |
+| `cnrailFull` | 2.0 (cnrail) | `data/cnrail-full/geojson/<adcode>-<省份>.geojson`（当前 cnrail 瓦片源不含台湾 rail 图层，为 33 省） | `data/cnrail/stations.json`（9,241 条，含设施） |
 | `cnrail` | 2.0 仅车站设施 | `data/cnrail/geojson/<adcode>-<省份>.geojson` | `data/cnrail/stations.json`（9,241 条，含设施） |
 | `enriched` | 新版（OSM 增强） | `data/enriched/fgb/`（优先），失败回退 `data/enriched/geojson/` 和正式文件 | `data/stations.json`（2,879 条） |
 | `formal` | 旧版（正式分省） | `data/geojson/<adcode>-<省份>.geojson` | `data/stations.json`（2,879 条） |
 
-- 每次打开检查页都默认选中 2.0 (cnrail)；不读取主应用的 `railwayData` 设置，避免检查页被主应用的“默认旧版”影响。检查页也不把选择写回主应用设置或 `localStorage`。
+- 每次打开检查页都默认选中 3.0；不读取主应用的 `railwayData` 设置，避免检查页被主应用的“默认旧版”影响。检查页也不把选择写回主应用设置或 `localStorage`。
 - 切换类型会重建 `RailwayRepository`/`RailNetwork` 和 `StationRepository`，清空已加载省份、派生拓扑缓存、断点、选中项和当前车站；随后重新加载当前省份。切换后不继承上一类型已加载的邻省，只有重新勾选“加载相邻省份”才会加载。
 - 增强类型通过注入的 `BinaryFetcher` 读取 `data/enriched/fgb/`，与主应用加载链一致；FGB 失败时由仓库逐级回退到增强/正式 GeoJSON。
-- 旧版、增强与“2.0 仅车站设施”的线路几何、要素顺序和既有派生区段 ID 相同；“2.0 (cnrail)”在 `cnrail` 原有要素末尾追加缺失线路（当前仍为 33 省，台湾无 rail 瓦片几何），既有区段 ID 保持不变，因此新增线路会改变部分省份的断点分布。
+- 旧版、增强与“2.0 仅车站设施”的线路几何、要素顺序和既有派生区段 ID 相同；“2.0 (cnrail)”在 `cnrail` 原有要素末尾追加缺失线路（当前仍为 33 省），既有区段 ID 保持不变。3.0 则整体换成新的 OSM 全量分省几何并重排区段 ID，旧版/2.0 的断点列表和区段编号不能直接迁移到 3.0；切换时检查页会重新加载当前省份。
 - 导出 JSON 增加 `dataSource`、`dataSourceName`、`stationDataset` 字段，文件名带类型后缀（如 `railway-check-320000-cnrail.json`）。
 
 ## 底图、坐标系与车站
@@ -81,4 +82,4 @@ npm test
 npm run build
 ```
 
-`tests/railway-check.test.ts` 覆盖共享端点桥隧/层级过渡、0.55 m 间隙断点识别、孤立端点分类，以及检查页默认 2.0 (cnrail) 和车站数据集映射；`tests/mercator.test.ts` 覆盖 WGS84/Web Mercator 往返、瓦片层级和高德底图 URL；`tests/station-labels.test.ts` 覆盖车站 GCJ-02 显示配准、WGS84 无偏移、站名截断和 12 级显示阈值。页面已在开发服务器和无 Cesium 的生产构建中实际加载；完整浏览器驾驶验收仍以主应用为准。
+`tests/railway-check.test.ts` 覆盖共享端点桥隧/层级过渡、0.55 m 间隙断点识别、孤立端点分类，以及检查页默认 3.0 和车站数据集映射；`tests/mercator.test.ts` 覆盖 WGS84/Web Mercator 往返、瓦片层级和高德底图 URL；`tests/station-labels.test.ts` 覆盖车站 GCJ-02 显示配准、WGS84 无偏移、站名截断和 12 级显示阈值。页面已在开发服务器和无 Cesium 的生产构建中实际加载；完整浏览器驾驶验收仍以主应用为准。

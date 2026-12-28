@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { isRailwayDataSource, railwayDataSourceName } from '../src/config';
+import { isCnrailDataSource, isRailwayDataSource, railwayDataSourceName, railwaySaveSourceCompatible } from '../src/config';
 import { RailNetwork } from '../src/data/railway';
 import { StationRepository, stationDisplayLabel, stationKey } from '../src/data/stations';
 import { CNRAIL_LINE_CLASSES, cnrailLineColor, cnrailLineDisplayWidth, isCnrailLineClass } from '../src/data/cnrailLines';
@@ -32,11 +32,24 @@ describe('cnrail 2.0 数据版本', () => {
   it('在设置选项中提供友好名称且保留旧版本', () => {
     expect(isRailwayDataSource('cnrail')).toBe(true);
     expect(isRailwayDataSource('cnrailFull')).toBe(true);
+    expect(isRailwayDataSource('osm3')).toBe(true);
     expect(isRailwayDataSource('formal')).toBe(true);
     expect(isRailwayDataSource('enriched')).toBe(true);
     expect(isRailwayDataSource('future')).toBe(false);
     expect(railwayDataSourceName('cnrail')).toBe('2.0 仅车站设施');
     expect(railwayDataSourceName('cnrailFull')).toBe('2.0 (cnrail)');
+    expect(railwayDataSourceName('osm3')).toBe('3.0');
+  });
+
+  it('3.0 使用 cnrail 分类/车站，但区段版本与旧版不可混用', () => {
+    expect(isCnrailDataSource('osm3')).toBe(true);
+    expect(isCnrailDataSource('formal')).toBe(false);
+    expect(railwaySaveSourceCompatible(undefined, 'formal')).toBe(true);
+    expect(railwaySaveSourceCompatible(undefined, 'osm3')).toBe(false);
+    expect(railwaySaveSourceCompatible('formal', 'cnrailFull')).toBe(true);
+    expect(railwaySaveSourceCompatible('formal', 'osm3')).toBe(false);
+    expect(railwaySaveSourceCompatible('osm3', 'formal')).toBe(false);
+    expect(railwaySaveSourceCompatible('osm3', 'osm3')).toBe(true);
   });
 
   it('线路分类定义覆盖六类且颜色/宽度可用', () => {

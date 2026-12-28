@@ -1,0 +1,52 @@
+{
+ "source": "OpenStreetMap full China extract (ODbL 1.0, © OpenStreetMap contributors)",
+ "pbf": "china-latest.osm.pbf",
+ "pbf_timestamp": "2025-08-12T20:21:30Z",
+ "province_count": 33,
+ "residual_names": [
+  "包西高速线",
+  "哈伊高速线",
+  "宜兴高速线",
+  "巢马高速线",
+  "广湛高速线",
+  "曹坊联络线",
+  "杨闵联络线",
+  "杭衢高速线",
+  "淮蚌高速线",
+  "淮阜高速线",
+  "盘兴高速线",
+  "衢州西联络线",
+  "西延高速线",
+  "西渝高速线",
+  "郑州国际陆港专用铁路",
+  "金建高速线"
+ ],
+ "residual_provinces": [
+  "安徽省",
+  "广东省",
+  "河南省",
+  "浙江省",
+  "湖北省",
+  "贵州省",
+  "陕西省",
+  "黑龙江省"
+ ],
+ "class_counts": {
+  "passenger": 180867,
+  "hsr": 63512,
+  "freight": 32567,
+  "other": 85964,
+  "intercity": 10180,
+  "fast": 29559
+ },
+ "classification_source_counts": {
+  "name+spatial": 95847,
+  "api": 126397,
+  "spatial": 29128,
+  "name": 42621,
+  "fallback": 76580,
+  "inherited": 32060,
+  "incremental": 16
+ },
+ "feature_total": 402649
+}

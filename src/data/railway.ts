@@ -563,15 +563,16 @@ export class RailwayRepository {
     if (this.source === 'enriched') await this.mergeSourceIndex('enriched/provinces_index.json');
     else if (this.source === 'cnrail') await this.mergeSourceIndex('cnrail/provinces_index.json');
     else if (this.source === 'cnrailFull') await this.mergeSourceIndex('cnrail-full/provinces_index.json');
+    else if (this.source === 'osm3') await this.mergeSourceIndex('osm3/provinces_index.json');
     this.indexLoaded = true;
   }
 
   /**
-   * 可选数据版本索引：用 `enriched/provinces_index.json`、`cnrail/provinces_index.json`
-   * 或 `cnrail-full/provinces_index.json` 把分省来源指向对应目录，原正式路径留作
-   * fallbackFile。索引允许追加正式数据没有的省级条目（当前 cnrail 瓦片源不含台湾 rail 图层，
-   * 这份能力保留给未来数据；其余版本仍只覆盖已有条目。索引缺失或格式异常时静默
-   * 保持旧版，不算错误。
+   * 可选数据版本索引：用 `enriched/provinces_index.json`、`cnrail/provinces_index.json`、
+   * `cnrail-full/provinces_index.json` 或 `osm3/provinces_index.json` 把分省来源指向对应目录，
+   * 原正式路径留作 fallbackFile。索引允许追加正式数据没有的省级条目（当前 cnrail 瓦片源
+   * 不含台湾 rail 图层；这份能力保留给未来数据；其余版本仍只覆盖已有条目）。索引缺失或
+   * 格式异常时静默保持旧版，不算错误。
    */
   private async mergeSourceIndex(indexPath: string): Promise<void> {
     try {

@@ -1,4 +1,4 @@
-import { APP_CONFIG, isCnrailDataSource, type RailwayDataSource, type SimulationSpeed } from '../config';
+import { APP_CONFIG, isCnrailDataSource, railwayDataSourceName, railwaySaveSourceCompatible, type RailwayDataSource, type SimulationSpeed } from '../config';
 import { parseElectrified, parseSpeedLimit, type Electrification, type SpeedLimit } from '../data/osmTags';
 import { RailwayRepository, type RailExit, type RailBoundary } from '../data/railway';
 import { StationRepository, type StationDatasetSource } from '../data/stations';
@@ -172,6 +172,11 @@ export class GameSession {
   }
 
   async restore(save: GameSave): Promise<void> {
+    const currentSource = this.railway.source;
+    if (!railwaySaveSourceCompatible(save.railwayData, currentSource)) {
+      const savedLabel = save.railwayData ? `「${railwayDataSourceName(save.railwayData)}」` : '3.0 之前的版本';
+      throw new Error(`此存档来自${savedLabel}线路数据，当前为「${railwayDataSourceName(currentSource)}」；不同线路数据版本的区段 ID 不能混用，请切换到与存档一致的数据版本后再读取`);
+    }
     await this.railway.load(save.position.province);
     const sourceProvince = this.railway.provinces.find(province => province.adcode === save.position.segmentId.split(':')[0]);
     if (sourceProvince) await this.railway.load(sourceProvince.province);
@@ -218,6 +223,7 @@ export class GameSession {
       name,
       version: 1,
       savedAt: new Date().toISOString(),
+      railwayData: this.railway.source,
       position: { ...this.position },
       train: { ...this.train },
       elapsed: this.elapsed,

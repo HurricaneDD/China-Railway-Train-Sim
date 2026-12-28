@@ -25,13 +25,13 @@ npm run preview
 
 运行按需读取 data/geojson/ 下的 33 个分省文件，不读取全国合并文件。超过 GitHub 单文件限制的 data/cnrailway.geojson 不纳入 Git，已有本地副本不受影响。数据字段、来源和许可见 [data/README.md](data/README.md)。
 
-设置中的“铁路数据版本”提供四套数据：旧版正式（默认）、新版（OSM 标签增强）、“2.0 仅车站设施”和“2.0 (cnrail)”。两套 2.0 都从 [中国铁路地图 cnrail](https://cnrail.geogv.org/zhcn/) 抓取并结构化线路分类（高速/快速/城际/普速客货/其他）、双线/单线、线路车站序列与设计速度/电气化，以及车站等级、运营路局、电报码、省市区和正线前后站/终点方向（连接资料单独存放，预留后续调用）；“2.0 仅车站设施”沿用正式分省 OSM 线路几何并叠加 cnrail 属性，以保留现有拓扑精度和 V1 区段编号；“2.0 (cnrail)”在此基础上按增量方法从 cnrail 矢量瓦片补齐原数据缺失的有名线路，原有区段与顺序不变。选择任一 2.0 后，车站选择、地图车站标注和最近站都会切换到 cnrail 车站/设施数据集。字段、颜色、来源、坐标转换和覆盖限制见 [data/cnrail/README.md](data/cnrail/README.md) 与 [data/cnrail-full/README.md](data/cnrail-full/README.md)；cnrail 内容按 CC BY-SA 4.0 提供，线路几何底图 © OpenStreetMap contributors。
+设置中的“铁路数据版本”提供五套数据：旧版正式（默认）、新版（OSM 标签增强）、“2.0 仅车站设施”、“2.0 (cnrail)”和“3.0”。两套 2.0 与 3.0 都从 [中国铁路地图 cnrail](https://cnrail.geogv.org/zhcn/) 抓取并结构化线路分类（高速/快速/城际/普速客货/其他）、双线/单线、线路车站序列与设计速度/电气化，以及车站等级、运营路局、电报码、省市区和正线前后站/终点方向（连接资料单独存放，预留后续调用）；“2.0 仅车站设施”沿用正式分省 OSM 线路几何并叠加 cnrail 属性，以保留现有拓扑精度和 V1 区段编号；“2.0 (cnrail)”在此基础上按增量方法从 cnrail 矢量瓦片补齐原数据缺失的有名线路，原有区段与顺序不变。“3.0”改用更新版本的 OSM 全量分省几何整体替换线路几何，继承 cnrail 分类/车站，并保留仍缺失的 2.0 增量线路；3.0 的区段 ID 与旧版不同，旧存档需切回 2.0/旧版读取。选择任一 2.0 或 3.0 后，车站选择、地图车站标注和最近站都会切换到 cnrail 车站/设施数据集。字段、颜色、来源、坐标转换和覆盖限制见 [data/cnrail/README.md](data/cnrail/README.md)、[data/cnrail-full/README.md](data/cnrail-full/README.md) 与 [data/osm3/README.md](data/osm3/README.md)；cnrail 内容按 CC BY-SA 4.0 提供，线路几何底图 © OpenStreetMap contributors。
 
-仓库包含 GitHub Pages Actions 工作流。**GitHub Settings → Pages → Build and deployment → Source 必须选择 GitHub Actions**，不能选择 “Deploy from a branch”（尤其不能指向 `drive:/`）。分支根目录的 `index.html` 是 Vite 源码入口，直接由 Pages 提供时浏览器会请求 `/src/main.ts`，因路径不存在或 MIME 类型不是 JavaScript 而显示白屏；只有构建后的 `dist/` 才是可运行产物。工作流使用 Node 22 执行 `npm ci`、`npm run build`（其中 `verify:dist` 校验主应用构建入口、Cesium 资源、正式/增强/cnrail/cnrail-full 各 33 省数据和检查页），再上传 `dist`。推送 `main` 或 `drive` 后访问 https://hurricanedd.github.io/China-Railway-Train-Sim/。应用使用相对 base，支持仓库子路径。
+仓库包含 GitHub Pages Actions 工作流。**GitHub Settings → Pages → Build and deployment → Source 必须选择 GitHub Actions**，不能选择 “Deploy from a branch”（尤其不能指向 `drive:/`）。分支根目录的 `index.html` 是 Vite 源码入口，直接由 Pages 提供时浏览器会请求 `/src/main.ts`，因路径不存在或 MIME 类型不是 JavaScript 而显示白屏；只有构建后的 `dist/` 才是可运行产物。工作流使用 Node 22 执行 `npm ci`、`npm run build`（其中 `verify:dist` 校验主应用构建入口、Cesium 资源、正式/增强/cnrail/cnrail-full/osm3 各 33 省数据和检查页），再上传 `dist`。推送 `main` 或 `drive` 后访问 https://hurricanedd.github.io/China-Railway-Train-Sim/。应用使用相对 base，支持仓库子路径。
 
 ## 线路人工检查
 
-新增只读检查页 `dev/railway-check/`，可切换检查旧版正式、OSM 增强、“2.0 仅车站设施”或 **2.0 (cnrail)** 线路数据类型，默认 2.0 (cnrail)，并随类型切换对应的车站/设施资料；分省加载后，用红色标出存在被过滤连接的断点、橙色标出邻近未接入、灰色标出孤立端点，并显示桥梁/隧道区段和弱连通分量。检查页可切换高德普通/高德卫星底图；高德瓦片为 GCJ-02，线路与车站数据仍是 WGS84，只在显示时按 GCJ-02 配准，详情和导出保持 WGS84。放大到瓦片 12 级后显示有坐标车站及站名。开发环境访问 `http://localhost:8062/dev/railway-check/`；生产构建输出 `dist/dev/railway-check/index.html`。详细说明见 [检查页 README](dev/railway-check/README.md) 和 [拓扑规则](docs/RAILWAY-TOPOLOGY.md)。
+新增只读检查页 `dev/railway-check/`，可切换检查旧版正式、OSM 增强、“2.0 仅车站设施”、“2.0 (cnrail)”或 **3.0** 线路数据类型，默认 3.0，并随类型切换对应的车站/设施资料；分省加载后，用红色标出存在被过滤连接的断点、橙色标出邻近未接入、灰色标出孤立端点，并显示桥梁/隧道区段和弱连通分量。检查页可切换高德普通/高德卫星底图；高德瓦片为 GCJ-02，线路与车站数据仍是 WGS84，只在显示时按 GCJ-02 配准，详情和导出保持 WGS84。放大到瓦片 12 级后显示有坐标车站及站名。开发环境访问 `http://localhost:8062/dev/railway-check/`；生产构建输出 `dist/dev/railway-check/index.html`。详细说明见 [检查页 README](dev/railway-check/README.md) 和 [拓扑规则](docs/RAILWAY-TOPOLOGY.md)。
 
 桥隧只由 OSM 标签 `bridge === 'T'` / `tunnel === 'T'` 识别，不做结构检测。2026-11-02 修正了共享端点因桥隧/`layer` 标签差异被误断的问题；江苏实测弱连通分量由 469 降至 100，但仍有站场尽端、原始缺口等孤立端点需要人工核查。
 
@@ -41,6 +41,6 @@ Demo 0.2 开放全国已有数据的车站出发与地图选点；新游戏先�
 
 起步：松开驻车，用 Shift/Ctrl 或滑杆调整牵引；按住 Space 制动，松开后缓解。P/Esc 暂停，停稳后可换向。最近线路不一定是正线；线路重叠时可放大或使用快捷出发。可以自由探索，也可完成“行驶 1 km 后停稳”的练习。
 
-全国开放不代表每个任意路线均已验收。地形不是铁路纵断面，站房等仍为平面影像，车辆和道床为简化表现。具体检查结果与边界见 [Demo 验收记录](docs/DEMO-ACCEPTANCE-2026-11-02.md)。设置中的“2.0 仅车站设施”和“2.0 (cnrail)”版本提供更完整的线路分类与车站等级资料，切换后省域预览和车站始发地图按线路类别着色，实际驾驶轨道保持原版灰色；“2.0 仅车站设施”沿用分省 OSM 几何，“2.0 (cnrail)”增量补齐 cnrail 缺失线路。分类/连接资料和增量线路的具体覆盖与限制见 [data/cnrail/README.md](data/cnrail/README.md) 与 [data/cnrail-full/README.md](data/cnrail-full/README.md)。
+全国开放不代表每个任意路线均已验收。地形不是铁路纵断面，站房等仍为平面影像，车辆和道床为简化表现。具体检查结果与边界见 [Demo 验收记录](docs/DEMO-ACCEPTANCE-2026-11-02.md)。设置中的“2.0 仅车站设施”“2.0 (cnrail)”和“3.0”提供更完整的线路分类与车站等级资料，切换后省域预览和车站始发地图按线路类别着色，实际驾驶轨道保持原版灰色；“2.0 仅车站设施”沿用分省 OSM 几何，“2.0 (cnrail)”增量补齐 cnrail 缺失线路，“3.0”整体替换为更新全量 OSM 分省几何。分类/连接资料和增量线路的具体覆盖与限制见 [data/cnrail/README.md](data/cnrail/README.md)、[data/cnrail-full/README.md](data/cnrail-full/README.md) 与 [data/osm3/README.md](data/osm3/README.md)。
 
 开发前阅读 [AGENTS.md](AGENTS.md)，详细审查见 [项目审查报告](docs/PROJECT-AUDIT-2026-11-01.md)。

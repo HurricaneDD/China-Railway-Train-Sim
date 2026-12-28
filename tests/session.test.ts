@@ -87,6 +87,16 @@ describe('驾驶与编组', () => {
     session.stop();
   });
 
+  it('拒绝跨 3.0/旧版区段版本的读档，旧存档无版本字段时在 3.0 下也拒绝', async () => {
+    const { session } = sessionOnLine();
+    const save = session.createSave('版本检查');
+    await expect(session.restore({ ...save, railwayData: 'osm3' })).rejects.toThrow('数据版本');
+    const oldSave = { ...save };
+    delete oldSave.railwayData;
+    const osm3Session = new GameSession({ railwayData: 'osm3' });
+    await expect(osm3Session.restore(oldSave)).rejects.toThrow('数据版本');
+  });
+
   it('靠近唯一的桥隧推定连接时显示提醒，驶过后清除', () => {
     const { session, internals } = sessionOnLine();
     const next = session.railway.network.segments.get('320000:2:0')!;

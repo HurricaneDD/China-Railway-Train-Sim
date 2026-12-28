@@ -78,6 +78,7 @@ export function validateGameSave(value: unknown): value is GameSave {
   const position = save.position;
   const finite = (input: unknown): input is number => typeof input === 'number' && Number.isFinite(input);
   if (save.version !== 1 || typeof save.id !== 'string' || !save.id.trim() || typeof save.name !== 'string' || !save.name.trim() || typeof save.savedAt !== 'string' || !Number.isFinite(Date.parse(save.savedAt)) || !finite(save.elapsed) || save.elapsed < 0) return false;
+  if (save.railwayData !== undefined && !isRailwayDataSource(save.railwayData)) return false;
   if (!position || typeof position.segmentId !== 'string' || !position.segmentId || typeof position.province !== 'string' || !position.province || !Number.isFinite(position.offset) || position.offset < 0 || !Number.isFinite(position.travelled) || position.travelled < 0 || (position.direction !== 1 && position.direction !== -1)) return false;
   if (!train) return false;
   const numericFields = ['velocity', 'throttle', 'brakeCommand', 'brakeActual', 'brakePipe', 'acceleration', 'tractionForce', 'brakeForce', 'resistanceForce', 'gradeForce', 'slope', 'sandRemaining'];

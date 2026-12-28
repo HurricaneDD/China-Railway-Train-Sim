@@ -116,6 +116,19 @@ if (cnrailFullDir) {
   if (files.length !== 33) errors.push(`dist/data/cnrail-full/geojson 应有 33 个省级文件，实际 ${files.length} 个`);
 }
 
+// 3.0：全量 OSM 分省几何 + cnrail 分类/车站；当前 OSM 中国提取仍不含台湾。
+await requireFile('data/osm3/provinces_index.json', 1_000);
+await requireFile('data/osm3/README.md');
+await requireFile('data/osm3/manifest.json', 1_000);
+await requireFile('data/osm3/topology_report.json', 1_000);
+await requireFile('data/osm3/lines.json', 1_000);
+await requireFile('data/osm3/station_connections.json', 1_000);
+const osm3Dir = await requireDirectory('data/osm3/geojson');
+if (osm3Dir) {
+  const files = (await readdir(osm3Dir)).filter(name => name.endsWith('.geojson'));
+  if (files.length !== 33) errors.push(`dist/data/osm3/geojson 应有 33 个省级文件，实际 ${files.length} 个`);
+}
+
 const mergedData = await stat(resolve(dist, 'data/cnrailway.geojson')).catch(() => null);
 if (mergedData) errors.push('dist/data/cnrailway.geojson 不应进入运行包（体积过大）');
 
@@ -125,4 +138,4 @@ if (errors.length) {
   process.exit(1);
 }
 
-console.log('verify-dist: 通过（主应用构建入口、正式/增强/cnrail 与 cnrail-full 各 33 省数据、Cesium 资源、背景图与检查页入口完整）');
+console.log('verify-dist: 通过（主应用构建入口、正式/增强/cnrail/cnrail-full/osm3 各 33 省数据、Cesium 资源、背景图与检查页入口完整）');

@@ -335,3 +335,17 @@ python outputs/scripts/check_datum.py       # 可选，坐标基准探测（需 
 - 台湾：cnrail 车站/线路 API 有 253 个台湾车站和 14 条台湾线路，但当前 z14/z15 瓦片源在台湾只有 `water` 图层、没有 `rail` 图层，无法提取线路几何；因此本数据仍为 33 省，台湾在前端保持无线路索引、不可选。
 - 生成/裁剪：`data/scripts/build_cnrail_full_dataset.py`；裁剪参考边界 `data/scripts/china_province_full.geojson`（China-GeoData MIT，© 2025 圈集，仅数据生成使用，不进入运行包）。抓取缓存仍在 `data/cnrail/cache/` 并已忽略。
 - 边界：仅补充 cnrail 有名称且原数据缺失的基础线路；高覆盖率的路网别名/通名不重复添加，也不重命名既有线路；未导入未命名站线/场线；z14 选路沿目标 z10 几何，可能遗漏极短偏差段；新线路未额外生成与既有线路的联络接入，拓扑仅依赖原始几何端点；`cnrail_id` 仅在基础线路名唯一匹配时写入。
+
+---
+
+## 十一、3.0 全量 OSM 分省线路（`osm3/`）
+
+- 目标：按用户选择的“整体替换方案”，用更新的 OSM 全量分省几何替换旧正式/2.0 线路几何。新版本称为 **3.0**，不改写 2.0 系列；2.0/旧版仍保留。
+- 来源：本机全量中国 OSM PBF（`china-latest.osm.pbf`，OSM France 中国提取系列，数据复制时间 `2025-08-12T20:21:30Z`；ODbL 1.0）；线路分类/车站继承 `data/cnrail` 与 `data/cnrail-full`（cnrail CC BY-SA 4.0）。
+- 内容：`osm3/geojson/`（33 省，全部在用 `railway=rail|light_rail|subway|tram|monorail|miniature|narrow_gauge|funicular` way 按省裁剪）、`osm3/provinces_index.json`、`osm3/manifest.json`、`osm3/README.md`、复制的 `lines.json` / `station_connections.json`。车站共享 `data/cnrail/stations.json`。
+- 方法：每条 OSM way 转为 feature；按 `osm_id` 继承 2.0 的 `cnrail_*` 属性，否则按名称继承，再否则按唯一 cnrail API、z10 名称类型、保守规则补齐。要素按 OSM way id 升序排列，重排后区段 ID 全部变化；2.0 中仍未被新 OSM 覆盖的 cnrail 增量要素追加在省文件末尾。
+- 结果：基础 402,633 个要素 + 16 个仍缺失的 cnrail 增量要素 = **402,649** 个要素，2,885,630 个坐标点；相对旧正式 324,634 个要素增加 78,015 个。33 省；分类来源和增量名单见 `osm3/README.md` / `osm3/manifest.json`。
+- 存档：V1 存档新增可选 `railwayData` 来源字段；`formal/enriched/cnrail/cnrailFull` 的旧存档可互读，`osm3` 存档与旧版不能互读。`GameSession.restore` 在加载前拒绝版本不匹配，避免同序号区段被静默读错。
+- 构建：`vite.config.ts` 复制 `osm3/geojson`、`osm3/provinces_index.json`、`osm3/README.md`、`osm3/lines.json`、`osm3/station_connections.json`、`osm3/manifest.json`；`verify-dist.mjs` 检查 33 个省文件。检查页默认改为 3.0；主应用默认仍为旧版正式。
+- 边界：目前 OSM 中国提取不含台湾 rail 图层；3.0 仍为 33 省。PBF 快照为 2025-08，2.0 cnrail 分类版本为 2026-11，3.0 是两者的组合。大量未命名站场/服务线在 cnrail 数据中无对应记录，使用 `fallback` 分类。
+- 拓扑：用与驾驶相同的 `RailNetwork` 拓扑引擎加载 3.0 全部 33 省；376,263 个区段、466,721 个节点；`isolated` 端点组 5,460（占区段 1.45%，旧正式 1.79%）、弱连通分量 2,742（占 0.73%，旧正式 0.88%）、被过滤连接 10,409（2.77%，旧正式 2.72%）、属性冲突连接 108（旧正式 122）。绝对断点随区段数增加 25.8% 而增加，按比例看既有拓扑指标没有系统性恶化；未发现需要伪造联络线的提取缺陷。完整报告见 `osm3/topology_report.json`，旧版/2.0 的断点列表不能直接用于 3.0。

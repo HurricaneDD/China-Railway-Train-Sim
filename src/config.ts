@@ -167,24 +167,48 @@ export type SimulationSpeed = (typeof APP_CONFIG.simulation.speedOptions)[number
  *   并把省界选站与驾驶周边车站切换到 cnrail 车站/设施数据集；
  * - `cnrailFull`：2.0 (cnrail)（`data/cnrail-full/`），在 `cnrail` 基础上增量补齐 cnrail 缺失线路几何，
  *   同样使用 cnrail 车站/设施数据集。
- * formal/enriched 的几何与要素顺序完全一致；cnrail 保留原几何，cnrailFull 只追加缺失线路。
+ * - `osm3`：3.0（`data/osm3/`），用更新版本的 OSM 全量分省几何整体替换线路几何，再继承 cnrail 分类/车站
+ *   并保留仍缺失的 2.0 cnrail 增量线路；区段 ID 与旧版不同，旧存档需切回 2.0/旧版。
+ * formal/enriched 的几何与要素顺序完全一致；cnrail 保留原几何，cnrailFull 只追加缺失线路；
+ * osm3 使用新的 OSM 基础几何和顺序。
  */
-export type RailwayDataSource = 'formal' | 'enriched' | 'cnrail' | 'cnrailFull';
+export type RailwayDataSource = 'formal' | 'enriched' | 'cnrail' | 'cnrailFull' | 'osm3';
 
 export const RAILWAY_DATA_SOURCE_OPTIONS = [
   { id: 'formal', name: '旧版（默认）', description: '正式分省线路与 12306 车站资料' },
   { id: 'enriched', name: '新版（OSM 增强）', description: 'OSM 标签增强线路，车站资料不变' },
   { id: 'cnrail', name: '2.0 仅车站设施', description: '原有分省线路几何 + cnrail 车站/设施资料' },
   { id: 'cnrailFull', name: '2.0 (cnrail)', description: '增量补齐 cnrail 线路后的完整线路 + cnrail 车站/设施资料' },
+  { id: 'osm3', name: '3.0', description: '更新 OSM 全量分省几何 + cnrail 分类/车站（区段 ID 与旧版不兼容）' },
 ] as const satisfies ReadonlyArray<{ id: RailwayDataSource; name: string; description: string }>;
 
 export function isRailwayDataSource(value: unknown): value is RailwayDataSource {
-  return value === 'formal' || value === 'enriched' || value === 'cnrail' || value === 'cnrailFull';
+  return value === 'formal' || value === 'enriched' || value === 'cnrail' || value === 'cnrailFull' || value === 'osm3';
 }
 
-/** 两种 cnrail 2.0 数据类型都使用 cnrail 车站/设施数据集，并使用 cnrail 线路分类。 */
+/** 2.0 两种类型和 3.0 都使用 cnrail 车站/设施数据集与 cnrail 线路分类。 */
 export function isCnrailDataSource(source: RailwayDataSource): boolean {
-  return source === 'cnrail' || source === 'cnrailFull';
+  return source === 'cnrail' || source === 'cnrailFull' || source === 'osm3';
+}
+
+/** 3.0 使用全新 OSM 区段 ID/顺序，和其他版本的旧区段 ID 不通用。 */
+export function isOsm3DataSource(source: RailwayDataSource): boolean {
+  return source === 'osm3';
+}
+
+/**
+ * 存档与当前线路数据版本是否可安全互读。
+ * formal/enriched/cnrail/cnrailFull 共用原几何/区段 ID（cnrailFull 只追加末尾要素），旧存档可跨它们读取；
+ * 3.0 整体替换了几何与顺序，只能与同为 3.0 的存档互读。
+ * 缺少来源字段的旧存档视为旧区段 ID 家族，在 3.0 下拒绝读取，避免同序号解析到错误区段。
+ */
+export function railwaySaveSourceCompatible(
+  saved: RailwayDataSource | undefined,
+  current: RailwayDataSource,
+): boolean {
+  if (saved === undefined) return current !== 'osm3';
+  if (saved === current) return true;
+  return !isOsm3DataSource(saved) && !isOsm3DataSource(current);
 }
 
 export function railwayDataSourceName(source: RailwayDataSource): string {

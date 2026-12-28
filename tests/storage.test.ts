@@ -22,6 +22,12 @@ describe('存档校验', () => {
     expect(validateGameSave({ version: 1, position: {} })).toBe(false);
     expect(validateGameSave(validSave())).toBe(true);
   });
+  it('保存并校验可选的线路数据版本来源', () => {
+    expect(validateGameSave(validSave())).toBe(true);
+    expect(validateGameSave({ ...validSave(), railwayData: 'formal' })).toBe(true);
+    expect(validateGameSave({ ...validSave(), railwayData: 'osm3' })).toBe(true);
+    expect(validateGameSave({ ...validSave(), railwayData: 'future' })).toBe(false);
+  });
   it('拒绝越界坐标、倒序历史、无效编组与驾驶数值', () => {
     const invalidPoint = validSave(); invalidPoint.routeHistory[0].lon = 200;
     expect(validateGameSave(invalidPoint)).toBe(false);

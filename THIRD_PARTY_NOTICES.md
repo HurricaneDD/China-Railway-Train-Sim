@@ -76,6 +76,17 @@ SOFTWARE.
   affine transform from telecode-matched stations before storing WGS84 station
   coordinates; line geometry is not offset.
 
+## OpenStreetMap full China extract (3.0)
+
+- Source: <https://download.openstreetmap.fr/extracts/asia/> (China full extract, `china-latest.osm.pbf`; the committed 3.0 data uses a local copy with `osmosis_replication_timestamp = 2025-08-12T20:21:30Z`).
+- Used data: active `railway=rail|light_rail|subway|tram|monorail|miniature|narrow_gauge|funicular`
+  ways and node locations, imported as the 3.0 per-province line geometry; cnrail classification
+  and residual incremental lines are layered on top.
+- License: OpenStreetMap data © OpenStreetMap contributors, ODbL 1.0.
+  See <https://www.openstreetmap.org/copyright> and <https://opendatacommons.org/licenses/odbl/>.
+- Attribution: “© OpenStreetMap contributors” is retained in the in-app data credits and
+  `data/osm3/README.md`.
+
 ## Map tile services
 
 The application displays raster tiles from the following public tile services.

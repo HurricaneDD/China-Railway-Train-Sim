@@ -146,6 +146,25 @@ describe('铁路数据版本加载链', () => {
     expect(json.calls).toEqual(['provinces_index.json', 'cnrail-full/provinces_index.json']);
   });
 
+  it('3.0 将分省来源指向 osm3 并保留旧正式回退', async () => {
+    const osm3Index = { type: 'province_index', provinces: [{
+      adcode: ADCODE, province: '北京市', short_name: '北京', type: '直辖市',
+      file: 'osm3/geojson/110000-北京市.geojson', feature_count: 20, point_count: 40, size_bytes: 2048,
+    }] };
+    const json = jsonFetcher({ 'provinces_index.json': formalIndex(), 'osm3/provinces_index.json': osm3Index });
+    const binary = binaryFetcher({});
+    const repository = new RailwayRepository(json.fetcher, binary.fetcher, { source: 'osm3' });
+
+    await repository.loadIndex();
+
+    expect(repository.source).toBe('osm3');
+    expect(repository.provinces[0]).toMatchObject({
+      file: 'osm3/geojson/110000-北京市.geojson', fallbackFile: FORMAL_FILE,
+      feature_count: 20, point_count: 40, size_bytes: 2048,
+    });
+    expect(json.calls).toEqual(['provinces_index.json', 'osm3/provinces_index.json']);
+  });
+
   it('新版优先加载 FlatGeobuf，并解析限速/电气化标签', async () => {
     const json = jsonFetcher({ 'provinces_index.json': formalIndex(), 'enriched/provinces_index.json': enrichedIndex });
     const binary = binaryFetcher({
