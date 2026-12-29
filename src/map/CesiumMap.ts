@@ -4,8 +4,10 @@ import {
   createWorldImageryAsync, createWorldTerrainAsync, HeadingPitchRange, Ion, Math as CesiumMath, Matrix4,
   ScreenSpaceEventHandler, ScreenSpaceEventType, UrlTemplateImageryProvider, WebMercatorTilingScheme, Viewer,
 } from 'cesium';
+import type { TerrainProvider } from 'cesium';
 import { APP_CONFIG } from '../config';
 import { cnrailLineColor, cnrailLineDisplayWidth } from '../data/cnrailLines';
+import { addDiagnostic, describeDiagnosticError } from '../core/diagnostics';
 import type { GameSession } from '../core/session';
 import type { CameraMode, LonLat, RailSegment, Station } from '../types';
 import { BASEMAPS, DEFAULT_MAP_TILES, type BasemapCoordinateSystem, type MapTileId } from './basemap';
@@ -21,6 +23,12 @@ import { CabRenderer } from './CabRenderer';
 import { offsetPoint } from '../utils/geo';
 import { provinceOverviewRectangle } from './provinceView';
 import { withTimeout } from '../utils/assets';
+
+/**
+ * Cesium World Terrain 冷启动还要换取 ion 临时令牌、下载 layer.json 并构建可用性。
+ * 12 秒会稳定覆盖不了跨境网络；保持异步加载，失败时仍降级为椭球地球。
+ */
+const TERRAIN_BOOTSTRAP_TIMEOUT_MS = 30_000;
 
 // Cesium emits this shape for PINCH_MOVE although its d.ts declares TwoPointMotionEvent.
 type FixedPinchMoveEvent = {
@@ -39,6 +47,7 @@ export class CesiumMap {
   private serviceGeneration = 0;
   private servicesLoading?: Promise<void>;
   private removeRenderError?: () => void;
+  private removeTerrainError?: () => void;
   private mapTiles: MapTileId = DEFAULT_MAP_TILES;
   /** Day/night shading of the globe; the map-selection screen keeps it off for readability. */
   private dayNightLighting = true;
@@ -75,7 +84,7 @@ export class CesiumMap {
   private previousTime = 0;
   private downPosition?: Cartesian2;
   private pickLocation?: (point: LonLat) => void;
-  private pickStation?: (code: string) => void;
+  private pickStation?: (stationKey: string) => void;
 
   async initialize(container: HTMLElement): Promise<void> {
     Ion.defaultAccessToken = APP_CONFIG.cesiumIonToken;
@@ -96,6 +105,8 @@ export class CesiumMap {
       selectionIndicator: false,
       timeline: false,
       requestRenderMode: false,
+      // Cesium 自带的居中淡红渲染错误面板会覆盖地图并遮住操作；错误统一交给应用状态栏和诊断日志。
+      showRenderLoopErrors: false,
       msaaSamples: 2,
     });
     this.viewer.scene.globe.baseColor = Color.fromCssColorString('#253a31');
@@ -127,7 +138,8 @@ export class CesiumMap {
     // needs no ion round-trip and starts loading immediately.
     this.applyMapTiles(this.mapTiles);
     this.setupPicking();
-    this.removeRenderError = this.viewer.scene.renderError.addEventListener(() => {
+    this.removeRenderError = this.viewer.scene.renderError.addEventListener((_scene, error) => {
+      addDiagnostic('error', 'render', 'Cesium 渲染循环中断', describeDiagnosticError(error));
       if (this.session) this.session.paused = true;
       this.onError?.('三维画面暂时中断，列车已暂停。请重试地图服务后继续驾驶。');
     });
@@ -147,12 +159,31 @@ export class CesiumMap {
         this.tileLoadFailed = false;
         this.applyMapTiles(this.mapTiles);
       }
-    }).catch(() => {
+    }).catch((error) => {
       if (this.disposed) return;
+      addDiagnostic('error', 'terrain', '地图服务重试失败', describeDiagnosticError(error));
       this.serviceStatus = '地形服务恢复失败，请重试；当前驾驶进度已保留';
       this.onStatus?.(this.serviceStatus);
     }).finally(() => { this.servicesLoading = undefined; });
     return this.servicesLoading;
+  }
+
+  private followTerrainErrors(provider: TerrainProvider): void {
+    this.removeTerrainError?.();
+    let logged = 0;
+    this.removeTerrainError = provider.errorEvent.addEventListener((tileError) => {
+      // 地形服务故障时可能连续报很多瓦片错误；保留前 20 条，避免冲掉更关键的初始化信息。
+      if (logged++ >= 20) return;
+      const tile = tileError.level === undefined || tileError.x === undefined || tileError.y === undefined
+        ? '未知瓦片'
+        : `L${tileError.level} ${tileError.x}/${tileError.y}`;
+      const detail = [
+        tileError.message,
+        tileError.error ? describeDiagnosticError(tileError.error) : '',
+        `重试次数 ${tileError.timesRetried ?? 0}`,
+      ].filter(Boolean).join('\n');
+      addDiagnostic('warn', 'terrain', `地形瓦片请求失败（${tile}）`, detail);
+    });
   }
 
   private async loadServices(): Promise<void> {
@@ -160,13 +191,23 @@ export class CesiumMap {
     const current = () => !this.disposed && generation === this.serviceGeneration && !this.viewer.isDestroyed();
     this.serviceStatus = '正在加载地形，可先选择车站';
     this.onStatus?.(this.serviceStatus);
+    const startedAt = performance.now();
+    addDiagnostic('info', 'terrain', '开始加载 Cesium World Terrain');
     const [terrain] = await Promise.allSettled([
-      withTimeout(createWorldTerrainAsync(), 12_000, '地形服务连接超时'),
+      withTimeout(createWorldTerrainAsync(), TERRAIN_BOOTSTRAP_TIMEOUT_MS, '地形服务连接超时'),
     ]);
-    if (!current()) return;
+    const elapsed = Math.round(performance.now() - startedAt);
+    if (!current()) {
+      addDiagnostic('info', 'terrain', '地形服务请求已过期，忽略本次结果', `${elapsed} ms`);
+      return;
+    }
     if (terrain.status === 'fulfilled') {
       this.viewer.terrainProvider = terrain.value;
       this.session?.elevation.setProvider(terrain.value);
+      this.followTerrainErrors(terrain.value);
+      addDiagnostic('info', 'terrain', 'Cesium World Terrain 加载成功', `${elapsed} ms`);
+    } else {
+      addDiagnostic('error', 'terrain', 'Cesium World Terrain 加载失败', `耗时 ${elapsed} ms\n${describeDiagnosticError(terrain.reason)}`);
     }
     const unavailable = terrain.status === 'rejected' ? '地形' : '';
     if (unavailable) {
@@ -542,7 +583,7 @@ export class CesiumMap {
     this.viewer.camera.flyTo({ destination: Cartesian3.fromDegrees(point.lon, point.lat, range), duration: 1.2 });
   }
 
-  setPicking(onLocation?: (point: LonLat) => void, onStation?: (code: string) => void): void {
+  setPicking(onLocation?: (point: LonLat) => void, onStation?: (stationKey: string) => void): void {
     this.pickLocation = onLocation;
     this.pickStation = onStation;
   }
@@ -585,6 +626,7 @@ export class CesiumMap {
     this.tileLayers = [];
     this.removeBeforeUpdate?.();
     this.removeRenderError?.();
+    this.removeTerrainError?.();
     if (this.viewer && !this.viewer.isDestroyed()) {
       this.stationLabels?.clear();
       this.railRenderer?.clear();

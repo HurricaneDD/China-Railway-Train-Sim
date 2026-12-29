@@ -251,7 +251,7 @@ function onMapReady(instance: CesiumMap): void {
 
 /** Viewer 初始化失败时结束等待队列；运行期渲染错误只暂停驾驶，不改变初始化状态。 */
 function onMapError(message: string): void {
-  notify(message, true);
+  // 地图错误由 MapView 底部状态栏及其诊断日志展示，不再额外弹居中红色 toast。
   if (!map.value) {
     mapFatal.value = true;
     failMapReady?.(new Error(message));
@@ -438,8 +438,8 @@ async function selectProvince(name: string): Promise<void> {
 /** 省份预览期间地图点选保持可用：点铁路附近位置吸附出发，点车站圆点打开车站线路图。 */
 function armProvincePicking(): void {
   if (screen.value !== 'new' || !selectedProvince.value) return;
-  map.value?.setPicking(startMapLocation, (code) => {
-    const station = session.stations.byCode(code);
+  map.value?.setPicking(startMapLocation, (key) => {
+    const station = session.stations.byKey(key);
     if (station) void startStation(station);
   });
 }
@@ -820,7 +820,7 @@ async function retryData(): Promise<void> {
       <NewGamePanel v-if="!selectingMap" :key="`new-game-${dataSourceKey}`" :stations="session.stations" :provinces="session.railway.provinces" :selected-province="selectedProvince" :busy="busy" :data-source="settings.railwayData" @close="screen = 'menu'" @province="selectProvince" @reset-province="resetProvince" @station="startStation" @location="enableMapSelection" />
       <div v-if="selectingMap" class="map-select-banner"><span class="pulse" />地图选点已启用 · 点击铁路附近位置或车站圆点<button @click="selectingMap = false">返回省份预览</button></div>
     </div>
-    <DrivingHud v-else :session="session" :update-key="updateKey" :camera-range="settings.cameraRange" :camera-mode="cameraMode" :paused="userPaused" :clock-label="clockLabel" :clock-full="clockFull" :use-real-time="settings.timeUseRealTime" :day-night-cycle="settings.timeDayNight" @view="setCameraMode" @pause="userPaused = !userPaused" @help="showHelp = true" @parking="session.toggleParkingBrake()" @retry="session.retryBorder()" @menu="returnMenu" @save="quickSave" @saves="openOverlay('saves')" @settings="openOverlay('settings')" @reverser="changeReverser" @horn="(held) => held ? horn.start() : horn.stop()" @sand="triggerSand" @camera="(range) => { map?.setCameraRange(range); settings.cameraRange = Math.max(35, Math.min(900, range)); }" @speed="session.setSimulationSpeed($event)" @time-real="setUseRealTime" @time-cycle="setDayNightCycle" @time-settings="openTimeSettings" />
+    <DrivingHud v-else :session="session" :update-key="updateKey" :camera-range="settings.cameraRange" :camera-mode="cameraMode" :paused="userPaused" :clock-label="clockLabel" :clock-full="clockFull" :use-real-time="settings.timeUseRealTime" :day-night-cycle="settings.timeDayNight" :performance-monitor="settings.performanceMonitor" @view="setCameraMode" @pause="userPaused = !userPaused" @help="showHelp = true" @parking="session.toggleParkingBrake()" @retry="session.retryBorder()" @menu="returnMenu" @save="quickSave" @saves="openOverlay('saves')" @settings="openOverlay('settings')" @reverser="changeReverser" @horn="(held) => held ? horn.start() : horn.stop()" @sand="triggerSand" @camera="(range) => { map?.setCameraRange(range); settings.cameraRange = Math.max(35, Math.min(900, range)); }" @speed="session.setSimulationSpeed($event)" @time-real="setUseRealTime" @time-cycle="setDayNightCycle" @time-settings="openTimeSettings" />
     <StationDepartureDialog v-if="departure" :departure="departure" :busy="busy" :tiles="settings.departureMapTiles" @close="closeDeparture" @depart="departFromStation" />
     <JunctionDialog v-if="session.junction && !showHelp && !userPaused && !overlay" :junction="session.junction" :tiles="settings.junctionMapTiles" @choose="(id) => session.chooseJunction(id)" />
     <div v-if="screen === 'driving' && showHelp" class="modal-backdrop">

@@ -126,6 +126,8 @@ export function loadSettings(): GameSettings {
       // 旧设置没有 railwayData：默认 3.0；未知值同样回落。
       railwayData: isRailwayDataSource(values.railwayData) ? values.railwayData : DEFAULT_SETTINGS.railwayData,
       theme: isThemeMode(values.theme) ? values.theme : DEFAULT_SETTINGS.theme,
+      // 性能监测是新增的开发者选项，缺少或非布尔值都按默认关闭处理，避免旧设置被意外开启。
+      performanceMonitor: values.performanceMonitor === true,
       settingsVersion: SETTINGS_VERSION,
       timeUseRealTime: time.useRealTime,
       timeDayNight: time.dayNight,

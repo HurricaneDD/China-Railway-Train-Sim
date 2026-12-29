@@ -99,6 +99,15 @@ export class StationRepository {
       .map((entry) => entry.station);
   }
 
+  /**
+   * 按车站主键回查（cnrail 使用 kid，旧版正式数据使用电报码）。
+   * 三维地图实体 id 使用同一个 `stationKey`，点选车站圆点或站名后必须按此键查找；
+   * 不能只用电报码，否则 cnrail/3.0 车站（kid 与电报码不同，且不少设施没有电报码）无法打开车站始发界面。
+   */
+  byKey(key: string): Station | undefined {
+    return this.stations.find((station) => stationKey(station) === key);
+  }
+
   byCode(code: string): Station | undefined {
     return this.stations.find((station) => station.telecode === code);
   }

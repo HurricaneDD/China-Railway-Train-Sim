@@ -4,6 +4,7 @@ import { APP_CONFIG } from '../config';
 import { electrifiedText, speedLimitText } from '../data/osmTags';
 import type { GameSession } from '../core/session';
 import type { CameraMode, Reverser } from '../types';
+import PerformanceMonitor from './PerformanceMonitor.vue';
 
 const props = defineProps<{
   session: GameSession;
@@ -15,6 +16,8 @@ const props = defineProps<{
   clockFull: string;
   useRealTime: boolean;
   dayNightCycle: boolean;
+  /** 开发者选项：右上角性能监测；默认关闭时组件不挂载，不进行采样或网络探测。 */
+  performanceMonitor: boolean;
 }>();
 const emit = defineEmits<{
   menu: []; save: []; saves: []; settings: []; help: []; pause: []; retry: []; parking: [];
@@ -241,7 +244,8 @@ onBeforeUnmount(() => {
       </div>
     </header>
 
-    <main class="drive-display" aria-label="驾驶显示区域">
+    <main class="drive-display" :class="{ 'has-performance-monitor': performanceMonitor }" aria-label="驾驶显示区域">
+      <PerformanceMonitor v-if="performanceMonitor" />
 
       <div v-if="session.loadingBorder || session.routeEnd" class="route-status" role="status">
         {{ session.loadingBorder ? '正在检查相邻省份线路，已暂停推进…' : '前方线路中断或连接未确认 · 可换向后退或返回选站' }}

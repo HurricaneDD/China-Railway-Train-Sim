@@ -161,6 +161,30 @@ describe('世界时钟设置迁移', () => {
   });
 });
 
+describe('性能监测设置', () => {
+  it('旧设置没有性能监测字段时默认关闭', () => {
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ sound: false }), setItem: vi.fn() });
+    expect(loadSettings()).toMatchObject({ sound: false, performanceMonitor: false });
+    expect(DEFAULT_SETTINGS.performanceMonitor).toBe(false);
+  });
+
+  it('仅接受布尔 true，字符串或数字不会意外开启', () => {
+    vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ performanceMonitor: true }), setItem: vi.fn() });
+    expect(loadSettings().performanceMonitor).toBe(true);
+    for (const value of ['true', 1, {}, null]) {
+      vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ performanceMonitor: value }), setItem: vi.fn() });
+      expect(loadSettings().performanceMonitor).toBe(false);
+    }
+  });
+
+  it('保存设置时写回性能监测开关', () => {
+    const setItem = vi.fn();
+    vi.stubGlobal('localStorage', { getItem: () => '{}', setItem });
+    saveSettings({ ...DEFAULT_SETTINGS, performanceMonitor: true });
+    expect(JSON.parse(setItem.mock.calls[0][1] as string)).toMatchObject({ performanceMonitor: true });
+  });
+});
+
 describe('铁路数据版本设置迁移', () => {
   it('旧设置没有 railwayData 时默认采用 3.0', () => {
     vi.stubGlobal('localStorage', { getItem: () => JSON.stringify({ sound: false }), setItem: vi.fn() });

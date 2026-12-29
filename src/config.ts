@@ -127,6 +127,16 @@ export const APP_CONFIG = {
     minYear: 1900,
     maxYear: 2100,
   },
+  performanceMonitor: {
+    /** 内存与网络流量速度的采样间隔。 */
+    sampleIntervalMs: 1000,
+    /** 网络延迟探测间隔。 */
+    latencyProbeIntervalMs: 5000,
+    /** 网络延迟探测超时，超时后显示“超时”。 */
+    latencyProbeTimeoutMs: 4000,
+    /** 延迟探测的查询参数名；流量统计会排除这些探测请求。 */
+    latencyProbeParam: '__crts_perf_probe',
+  },
   camera: {
     cabEyeHeight: 2.15,
     cabSeatOffset: -0.55,
@@ -231,6 +241,8 @@ export interface GameSettings {
   railwayData: RailwayDataSource;
   /** 界面主题：默认跟随系统，也可固定浅色/深色。 */
   theme: ThemeMode;
+  /** 开发者选项：驾驶界面右上角显示性能监测；默认关闭。 */
+  performanceMonitor: boolean;
   /** 本地设置结构版本；2 起默认同步现实时间并开启昼夜更替。 */
   settingsVersion: number;
   /** 时钟跟随现实时间；开启时 timeDayNight 必须同时为 true。 */
@@ -252,6 +264,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   // 3.0 是新的默认线路数据；旧版与 2.0 仍保留，可手动切换。
   railwayData: 'osm3',
   theme: 'system',
+  performanceMonitor: false,
   settingsVersion: SETTINGS_VERSION,
   // 直接进入游戏即跟随设备现实时间，并自动开启昼夜更替；用户仍可在“时间”菜单关闭。
   timeUseRealTime: true,

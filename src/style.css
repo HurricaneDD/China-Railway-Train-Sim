@@ -213,6 +213,8 @@ select { min-width: 0; padding: 9px 10px; border: 1px solid var(--line); border-
 .drive-display { position: absolute; top: var(--hud-menubar); right: 0; bottom: var(--hud-statusbar); left: var(--hud-sidebar); z-index: 3; pointer-events: none; }
 .route-status { position: absolute; top: 12px; left: 50%; z-index: 6; max-width: min(620px, calc(100% - 200px)); padding: 9px 14px; border: 1px solid var(--accent-bright); color: var(--accent-ink); background: var(--accent-bright); font-size: 11px; line-height: 1.6; text-align: center; transform: translateX(-50%); pointer-events: auto; }
 .route-status button { margin-left: 10px; padding: 4px 8px; border: 1px solid color-mix(in srgb, var(--accent-ink) 40%, transparent); color: inherit; background: transparent; font-size: 10px; white-space: nowrap; }
+/* 性能监测占用画布右上角时，状态横幅下移，避免窄屏下两者重叠。 */
+.has-performance-monitor .route-status { top: 86px; }
 .camera-hint { position: absolute; right: 14px; bottom: 14px; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 7px 10px; border: 1px solid var(--line); color: var(--text-soft); background: var(--hint-bg); font-size: 9px; backdrop-filter: blur(8px); pointer-events: auto; }
 .camera-hint div { display: flex; }
 .camera-hint button { width: 26px; height: 26px; border: 1px solid var(--line); color: var(--text); background: var(--chip-bg); }
@@ -542,6 +544,7 @@ kbd { display: inline-block; min-width: 17px; padding: 2px 4px; border: 1px soli
   .run-state { display: none; }
   .sidebar-toggle { padding: 6px 8px; }
   .route-status { top: 8px; max-width: calc(100% - 126px); padding: 7px 9px; font-size: 10px; }
+  .has-performance-monitor .route-status { top: 76px; }
   .route-status button { display: block; margin: 4px auto 0; }
   .camera-hint { display: none; }
   .drive-statusbar { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, 1fr); }

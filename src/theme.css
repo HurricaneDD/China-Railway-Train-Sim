@@ -84,6 +84,10 @@
   --cab-sidebar-bg: linear-gradient(180deg, rgba(13, 19, 21, .96), rgba(9, 14, 16, .9));
   --cab-statusbar-bg: linear-gradient(180deg, rgba(14, 20, 22, .93), rgba(9, 14, 16, .97));
   --hint-bg: rgba(13, 17, 13, .74);
+  /* 性能监测直接叠在三维画面上，固定灰白字色；浅色主题也不反色。 */
+  --performance-label: rgba(214, 220, 212, .78);
+  --performance-value: rgba(241, 244, 237, .94);
+  --performance-shadow: 0 1px 3px rgba(0, 0, 0, .88), 0 0 2px rgba(0, 0, 0, .72);
   --banner-bg: rgba(16, 18, 16, .92);
   --chip-bg: rgba(255, 255, 255, .03);
   --pause-bg: #101810f5;
@@ -236,6 +240,9 @@
   --cab-sidebar-bg: linear-gradient(180deg, rgba(255, 255, 255, .97), rgba(245, 248, 249, .94));
   --cab-statusbar-bg: linear-gradient(180deg, rgba(255, 255, 255, .96), rgba(245, 248, 249, .98));
   --hint-bg: rgba(255, 255, 255, .92);
+  --performance-label: rgba(214, 220, 212, .78);
+  --performance-value: rgba(241, 244, 237, .94);
+  --performance-shadow: 0 1px 3px rgba(0, 0, 0, .88), 0 0 2px rgba(0, 0, 0, .72);
   --banner-bg: rgba(255, 255, 255, .98);
   --chip-bg: rgba(0, 0, 0, .04);
   --pause-bg: rgba(255, 255, 255, .98);

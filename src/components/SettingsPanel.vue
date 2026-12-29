@@ -63,6 +63,13 @@ function changeTheme(event: Event): void {
       <label class="range-setting"><span><strong>轨道显示范围</strong><b>{{ (settings.renderRadius / 1000).toFixed(1) }} km</b></span><input type="range" min="2000" max="10000" step="500" :value="settings.renderRadius" @input="$emit('change', { ...settings, renderRadius: Number(($event.target as HTMLInputElement).value) })" /></label>
       <details class="developer-options" open>
         <summary>开发者选项</summary>
+        <div class="setting-row performance-monitor-setting">
+          <div>
+            <strong>性能监测</strong>
+            <small>在驾驶界面右上角用灰白色小字显示标签页内存、游戏帧率、网络延迟和网络流量速度，默认关闭。延迟通过向当前页面服务器发送小型 HEAD 探测测量；数据仅在本机显示，不写入存档。</small>
+          </div>
+          <label class="switch"><input type="checkbox" aria-label="开启性能监测" :checked="settings.performanceMonitor" @change="$emit('change', { ...settings, performanceMonitor: ($event.target as HTMLInputElement).checked })" /><span /></label>
+        </div>
         <label class="setting-row map-tile-setting">
           <div>
             <strong>游戏内地景瓦片</strong>

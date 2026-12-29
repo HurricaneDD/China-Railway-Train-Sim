@@ -110,6 +110,7 @@ China-Railway-Train-Sim-Kimi/
 │  │  ├─ NewGamePanel.vue        两步选点：先选省份，再进入省份地图预览（省内车站搜索/地图选点）
 │  │  ├─ ProvinceMap.vue         中国省级行政区划图选省（SVG、标签、禁用态、移动端列表）
 │  │  ├─ DrivingHud.vue          顶部菜单、左侧控制栏、模拟速度、时间与底部行程栏
+│  │  ├─ PerformanceMonitor.vue  开发者选项的性能监测：内存、帧率、延迟、流量速度
 │  │  ├─ TimeSettingsDialog.vue  世界时钟设置：现实时间/昼夜更替、年月日时分秒与锁定态
 │  │  ├─ JunctionDialog.vue      宽屏道岔选择：左侧配线图、右侧线路选项
 │  │  ├─ JunctionMap.vue         道岔二维配线图、高德 GCJ-02 底图、缩放/平移与点线选择
@@ -129,6 +130,8 @@ China-Railway-Train-Sim-Kimi/
 │  │  ├─ dynamics.ts             与 Cesium 解耦的一维纵向动力学
 │  │  ├─ elevation.ts            Cesium 地形采样、缓存、坡度估计
 │  │  ├─ storage.ts              IndexedDB 存档、localStorage 设置、V1 校验
+│  │  ├─ performance.ts          性能监测的内存/网络读取与显示格式化工具
+│  │  ├─ diagnostics.ts          地图/地形诊断日志、网络错误采集与脱敏复制
 │  │  ├─ theme.ts                界面主题模式解析、DOM 应用与系统外观跟随
 │  │  └─ audio.ts                Web Audio 合成鸣笛，可独立替换
 │  ├─ map/
@@ -162,6 +165,8 @@ China-Railway-Train-Sim-Kimi/
 │  ├─ province-view.test.ts      省份预览取景矩形、右 60% 居中与宽高比
 │  ├─ dynamics.test.ts           制动、惯性、坡度、黏着与撒砂
 │  ├─ storage.test.ts            错误存档拒绝、设置迁移与存档事务
+│  ├─ performance.test.ts        性能指标读取、流量汇总与显示格式
+│  ├─ diagnostics.test.ts        地图诊断日志、令牌脱敏、环形缓冲与异常格式化
 │  ├─ theme.test.ts              界面主题模式解析、默认跟随系统与设置迁移
 │  ├─ time.test.ts               世界时钟推进、现实时间/昼夜更替联动、日期校验
 │  ├─ railway-check.test.ts      检查页断点分类、间隙、桥隧过渡与数据类型
@@ -241,7 +246,7 @@ China-Railway-Train-Sim-Kimi/
 ### 4.6 Cesium 场景
 
 - Vue 侧使用 `shallowRef<CesiumMap>` 保存地图实例，不深度代理 Cesium Viewer、地形 provider 和内部四叉树，避免原始对象与代理对象混用破坏引用一致性。
-- Viewer 先用椭球基础地球启动，ion 地形后台加载并设 12 秒超时；失败可降级继续、显式重试。渲染错误暂停并提示恢复，不再让远程服务阻塞出发。
+- Viewer 先用椭球基础地球启动，ion 地形后台加载并设 30 秒超时；失败可降级继续、显式重试。Viewer 关闭 Cesium 自带的 `showRenderLoopErrors` 居中错误面板；渲染错误仍会暂停驾驶，错误提示统一显示在底部地图状态栏（含诊断日志复制），不再让远程服务阻塞出发。
 - 三维影像源由设置 `mapTiles` 决定，默认 `amap-satellite`（高德卫星），可选 `amap-hybrid`（高德卫星带路网）、`amap-street`（高德街道）、`baidu-satellite`（百度卫星）、`arcgis-satellite`（ArcGIS 卫星）和 `bing`（Cesium ion 卫星）。切换只替换影像层，不重建 Viewer、轨道或存档；Bing 失败时保留高德卫星回退并提示。
 - “选择出发位置”页面（`App.screen === 'new'`）使用“选站界面瓦片” `departureMapTiles`，默认 `amap-hybrid`（高德卫星带路网），可切换为 `amap-street`（高德矢量街道）、`amap-satellite`（高德卫星）、`baidu-street`（百度街道）和 `arcgis-street`（ArcGIS 街道）；`App.mapTilesForScreen` 在省份/车站选择时传入该值，离开页面后恢复 `mapTiles`（游戏内地景瓦片）。该设置也控制“选择始发线路与方向”二维弹窗，但不再控制道岔界面；道岔界面使用独立的 `junctionMapTiles`。
 - 设置面板中的地图瓦片选择归入“开发者选项”折叠组（`SettingsPanel.vue` 的 `<details class="developer-options" open>`），默认展开、可收起；组内有三个独立选择：“游戏内地景瓦片”（全局 `mapTiles`：高德卫星/带路网/街道/百度卫星/ArcGIS 卫星/Bing）、“选站界面瓦片”（`departureMapTiles`：高德卫星带路网/矢量街道/卫星/百度街道/ArcGIS 街道，默认带路网；用于“选择出发位置”三维页与车站始发二维弹窗）和“道岔界面瓦片”（`junctionMapTiles`：同一组候选选项，默认带路网；仅用于道岔选择二维弹窗）。三者分别保存，互不覆盖；持久化与 GCJ-02/BD-09 说明仍放在该组内。
@@ -266,7 +271,7 @@ China-Railway-Train-Sim-Kimi/
 - 手动保存生成独立 ID；导入先检查版本、必要字段、所有驾驶数值、路线历史、数值范围和换向值，再写入。
 - 导出为单个 JSON 文件；删除需用户在界面确认；同 ID 导入另存副本。IndexedDB 等待 transaction.oncomplete，最终 abort 会报错；校验地理范围、历史单调性和编组数值。
 - V1 存档新增可选字段 `railwayData` 记录创建时的线路数据版本；旧存档没有该字段。`formal/enriched/cnrail/cnrailFull` 共用原几何/区段 ID，旧存档可互读；`osm3`（3.0）整体更换区段 ID，3.0 与 0.1 demo/2.0 旧存档不能互读。`GameSession.restore` 在加载前校验，旧存档在 3.0 下或 3.0 存档在 0.1 demo/2.0 下都会拒绝并提示切换数据版本，避免同序号区段被静默误读。
-- `localStorage` 只存音效、自动保存、相机距离、轨道显示范围、游戏内地景瓦片 `mapTiles`、选站界面瓦片 `departureMapTiles`（`amap-hybrid` / `amap-street` / `amap-satellite` / `baidu-street` / `arcgis-street`，默认 `amap-hybrid`；用于“选择出发位置”三维页与车站始发二维弹窗）、道岔界面瓦片 `junctionMapTiles`（同组候选，默认 `amap-hybrid`；仅用于道岔二维弹窗；旧设置缺少该字段时继承旧的 `departureMapTiles`，迁移后两者独立）、铁路数据版本 `railwayData`（`formal` / `enriched` / `cnrail` / `cnrailFull` / `osm3`，默认 `osm3`；`formal` 显示为“0.1 demo”，`enriched` 显示为“1.0 OSM增强”，`cnrail` 显示为“2.0 仅车站设施”，`cnrailFull` 显示为“2.0 (cnrail)”，`osm3` 显示为“3.0”）、界面主题偏好 `theme`（`system` / `light` / `dark`，默认 `system`）、设置结构版本 `settingsVersion` 和世界时钟字段 `timeUseRealTime` / `timeDayNight` / `timeValue`；旧设置缺少这些字段时使用默认值，未知瓦片回落到默认，未知铁路数据版本回落到默认 `osm3`，未知主题回落到“跟随系统”。`settingsVersion < 2` 的旧设置会迁移为默认同步现实时间并开启昼夜更替（`timeUseRealTime=true`、`timeDayNight=true`）；已写入 v2 的设置尊重用户显式关闭，但仍按“现实时间 ⇒ 昼夜更替”“昼夜更替关闭 ⇒ 现实时间关闭”校正。
+- `localStorage` 只存音效、自动保存、相机距离、轨道显示范围、游戏内地景瓦片 `mapTiles`、选站界面瓦片 `departureMapTiles`（`amap-hybrid` / `amap-street` / `amap-satellite` / `baidu-street` / `arcgis-street`，默认 `amap-hybrid`；用于“选择出发位置”三维页与车站始发二维弹窗）、道岔界面瓦片 `junctionMapTiles`（同组候选，默认 `amap-hybrid`；仅用于道岔二维弹窗；旧设置缺少该字段时继承旧的 `departureMapTiles`，迁移后两者独立）、铁路数据版本 `railwayData`（`formal` / `enriched` / `cnrail` / `cnrailFull` / `osm3`，默认 `osm3`；`formal` 显示为“0.1 demo”，`enriched` 显示为“1.0 OSM增强”，`cnrail` 显示为“2.0 仅车站设施”，`cnrailFull` 显示为“2.0 (cnrail)”，`osm3` 显示为“3.0”）、界面主题偏好 `theme`（`system` / `light` / `dark`，默认 `system`）、性能监测开关 `performanceMonitor`（仅布尔 `true` 开启，默认关闭）、设置结构版本 `settingsVersion` 和世界时钟字段 `timeUseRealTime` / `timeDayNight` / `timeValue`；旧设置缺少这些字段时使用默认值，未知瓦片回落到默认，未知铁路数据版本回落到默认 `osm3`，未知主题回落到“跟随系统”。`settingsVersion < 2` 的旧设置会迁移为默认同步现实时间并开启昼夜更替（`timeUseRealTime=true`、`timeDayNight=true`）；已写入 v2 的设置尊重用户显式关闭，但仍按“现实时间 ⇒ 昼夜更替”“昼夜更替关闭 ⇒ 现实时间关闭”校正。
 
 ### 4.8 模拟倍速
 
@@ -332,6 +337,7 @@ China-Railway-Train-Sim-Kimi/
 - 模拟速度位于顶部菜单栏 `视角` 之后，点击展开 1× / 2× / 5× / 10× / 20× / 30× / 50× 列表，仍调用 `GameSession.setSimulationSpeed`，切换后清空物理累加器。练习进度从行程条移到菜单栏状态区，1 km 练习逻辑不变。
 - 窄屏（≤820 px）不显示常驻左侧控制栏，改为由菜单栏“控制”按钮打开的抽屉（遮罩、× 或 `Esc` 关闭）；≤640 px 收紧菜单栏和五段行程栏。`.driving-ui` 根节点保持 `pointer-events: none`，菜单、控制卡、行程栏和弹出层单独接收指针，因此 `.drive-display` 区域仍可拖动/缩放了地图。驾驶时 `MapView` 的地图服务提示上移到行程栏之上，避免遮挡底部数据。
 - 暂停菜单的“暂停/继续”文案读取 App 传入的 `paused`（即 `userPaused`），不直接用 `session.paused`：`session.paused` 还包括 Cesium 渲染错误、分岔、帮助/设置弹窗等状态，直接取反会误触发用户暂停。本轮未修改存档 V1、动力学、派生拓扑、Cesium 相机或正式数据。
+- 开发者选项启用性能监测时，`.drive-display` 右上角挂载灰白色小字的 `PerformanceMonitor`；有状态横幅（线路中断/邻省检查/连接提示）时 `.has-performance-monitor .route-status` 下移，避免窄屏下与监测数据重叠。默认关闭时不挂载组件、不采样。
 
 ### 4.14 三维地图车站站名标注
 
@@ -356,7 +362,7 @@ China-Railway-Train-Sim-Kimi/
 - 车站名录行高由 66 px 压缩到 43 px（上下内边距 13 → 9 px），省份/市区小字从站名下方移到站名右侧；1440×900 下列表 463 px 高可显示约 10–11 行。直辖市（北京/上海/天津/重庆）不再重复显示市名：`stationRegionLabel` 从 `address` 前导部分解析区/县，显示“北京市 朝阳区”；普通省份仍为“江苏省 · 镇江市”。现有 123 个直辖市车站地址全部可解析出区/县，地址缺失或无法匹配时只显示一次市名，不虚构区划。
 - 第一步不再默认选中或加载江苏省；`App.newGame()` 只清空上一省预览（轨道、车站圆点、点选回调）并把相机拉回全国视角，`App.resetProvinceView()` 承担该清理与复位。省份加载失败时停留第一步并提示，便于重试；加载成功后才切换到预览步骤。
 - 第二步的车站检索固定限定在当前省份（`StationRepository.search(query, selectedProvince, city)`），城市下拉也只列该省城市；无坐标车站不参与省份检索，因此结果行不再出现“暂无坐标”禁用项。原“全国搜站 / 全部省份”入口移除。
-- 省份预览期间地图点选保持可用（`App.armProvincePicking()`）：点击铁路附近位置按 5 km 阈值吸附并直接进入驾驶；点击地图上的车站圆点打开车站线路图弹窗。车站线路图打开时清空地图点选，关闭后恢复；吸附失败只提示并保留预览。
+- 省份预览期间地图点选保持可用（`App.armProvincePicking()`）：点击铁路附近位置按 5 km 阈值吸附并直接进入驾驶；点击地图上的车站圆点或站名打开车站线路图弹窗。地图实体 id 使用 `stationKey`（cnrail/2.0/3.0 为 `kid`，0.1 demo/1.0 OSM增强为电报码），点选回调必须通过 `StationRepository.byKey(key)` 按同一主键回查；不能只用电报码 `byCode`，否则 2.0/3.0 车站（kid 与电报码不同，且不少设施没有电报码）点击站名后无反应，无法进入车站始发界面。车站线路图打开时清空地图点选，关闭后恢复；吸附失败只提示并保留预览。
 - “地图选点”标签页提供的按钮会收起面板进入全屏选点横幅（沿用 `selectingMap` 状态）；无论面板还是横幅模式，预览地图的点击行为一致。`startMapLocation` 的守卫由“必须已进入选点模式”改为“处于新游戏省份预览且已选省份”。
 - 返回省份选择（“更换省份”或关闭面板后重进）会清空上一省的点选回调与车站/线路显示，不保留可误触的旧预览。
 
@@ -402,6 +408,28 @@ China-Railway-Train-Sim-Kimi/
 - 实现：`SettingsPanel.vue` 顶层改为 `role="dialog"`、`aria-modal="true"`、`aria-labelledby="settings-title"`；关闭按钮移动到标题栏 DOM 顺序最前，补充 `type="button"`、`aria-label="关闭游戏设置"` 和 `title="关闭设置"`，标题包在 `.settings-heading` 中。
 - 布局：`src/style.css` 将 `.settings-panel` 改为纵向 flex 容器并禁止整窗滚动，`.settings-header` 不参与收缩；关闭按钮与标题栏左对齐，`.settings-panel .settings-body` 成为独立滚动区（`flex:1; min-height:0; overflow-y:auto; overscroll-behavior:contain`）。`SavePanel` 继续使用原整面板滚动，其他弹窗的 `.panel-header` 不变。
 - 验证：8062 + headless Chromium（Chromium 99，1440×900 与 375×667），桌面设置窗 720×810 px，正文 `clientHeight=701`、`scrollHeight=972`；滚动到底后关闭按钮视口矩形始终为 `x=389, y=74, 34×34`，标题栏不再随内容滚动；375 px 下关闭按钮位于 `x=33, y=56`，控制台无错误。`npm test` 34 文件 217 项通过，`npm run build`（含 `verify:dist`）通过。
+
+### 4.20 性能监测显示（开发者选项，默认关闭）
+
+- 用户要求：在开发者选项中提供性能监测开关（默认关闭）；开启后在游戏内渲染界面右上角以灰白色小字显示标签页运行内存、游戏帧率、网络延迟和网络流量速度。
+- 设置与持久化：`GameSettings.performanceMonitor: boolean` 默认 `false`，`SettingsPanel.vue` 的“开发者选项”新增“性能监测”开关；`loadSettings()` 只接受布尔 `true`，缺失、字符串、数字等旧值/非法值均回落关闭，避免旧设置意外开启。`settingsVersion` 仍为 2，不新增迁移；该开关只存 `localStorage`，不写入 V1 存档。
+- 挂载与布局：`App.vue` 把设置传入 `DrivingHud.vue`；仅当开关为 `true` 且处于驾驶页时，在 `.drive-display` 内挂载 `PerformanceMonitor.vue`，组件绝对定位在渲染区域右上角（桌面 `top: 12px; right: 14px`，≤640 px 为 `8px/10px`），字号 10 px/9 px，固定灰白标签与数值并用深色文字阴影保证卫星底图上的可读性；主题令牌 `--performance-label` / `--performance-value` / `--performance-shadow` 在深、浅主题保持同一灰白色。组件不接收指针事件，不阻挡地图拖动。开启后状态横幅（`.route-status`）下移，窄屏下不与监测文字重叠。
+- 生命周期：关闭开关或离开驾驶页时组件卸载，停止 rAF、定时器、PerformanceObserver、延迟探测和中止进行中的 fetch；默认关闭时不挂载、不采样、不发请求。切到后台或锁定标签页时停止采样并放弃本轮流量/延迟窗口，回到前台重新开始。
+- 内存：读取 Chromium 的 `performance.memory.usedJSHeapSize`，按 KB/MB/GB 显示，每秒刷新；该接口是当前标签页的 JS 堆占用，不等于整个标签页/浏览器进程的全部物理内存。Safari/Firefox 或隐私策略阻止时显示“不可用”，不估算。
+- 帧率：组件用独立的 `requestAnimationFrame` 在约 1 秒窗口内统计真实帧数，显示整数 FPS；这是浏览器交给渲染循环的帧率，不拆分 Cesium 与界面绘制耗时；后台标签页暂停统计。
+- 网络延迟：每 5 秒（上一次探测完成后计时）向当前页面 URL 发送带唯一查询参数 `__crts_perf_probe` 的 `HEAD` 请求，`cache: 'no-store'`，以 fetch 开始到收到响应头的耗时作为同源往返延迟，超时 4 秒显示“超时”，离线显示“离线”，HTTP 失败显示“不可用”；不访问第三方测速服务。探测会暂停于后台/离线，恢复在线或回到前台立即重测。
+- 网络流量速度：使用 `PerformanceObserver` 汇总 Resource Timing 的 `transferSize`，按约 1 秒窗口除以真实经过时间，显示 B/s、KB/s 或 MB/s；支持 `PerformanceObserver` 时不受浏览器资源缓冲区 250 条上限影响。只统计实际经过网络的下载字节（含响应头，缓存命中不计），不包含上传、WebSocket 或未开放 `Timing-Allow-Origin` 的跨域资源（这些资源可能计为 0）；延迟探测查询参数单独排除，避免监测自身贡献流量。无 `PerformanceObserver` 时退回轮询 `performance.getEntriesByType('resource')`；两者都不可用时显示“不可用”。
+- 验证：`npm test` 36 文件、236 项通过（新增 `tests/performance.test.ts` 7 项与存储设置 3 项）；`npm run build`（含 `verify:dist`）通过。8062 + headless Chromium 99（1440×900）：主菜单不挂载监测；设置面板开发者选项中的“性能监测”默认未勾选，开启后 localStorage 保存 `performanceMonitor: true`，进入驾驶后 `.drive-display` 右上角出现四行监测（字体 10 px、灰白色与文字阴影、宽 115 px、距右 14 px）；观测到内存约 92.9 MB、帧率与 SwiftShader 环境一致（0–3 FPS）、延迟首次 422 ms 后 15 ms、缩放触发瓦片加载后流量 0–998.5 KB/s；驾驶中关闭开关后组件立即卸载并保存 `false`。脚本监听的运行时/控制台错误为 0。headless SwiftShader 的三维画面为黑屏且帧率低，仅用于验证挂载、位置、样式、指标更新和开关清理，不代表真实 GPU 帧率；真实移动端未验收。
+- 范围：新增 `src/core/performance.ts` 与 `PerformanceMonitor.vue`，修改设置/配置/样式/主题/驾驶 HUD/App、测试和本文档；未修改正式数据、拓扑、动力学、V1 存档结构或 Cesium 渲染逻辑。
+
+### 4.21 地图/地形诊断日志与错误提示
+
+- `CesiumMap` 创建 Viewer 时设置 `showRenderLoopErrors: false`，禁用 Cesium 自带的居中淡红色渲染错误面板（`.cesium-widget-errorPanel`）。`scene.renderError` 仍由应用监听：记录错误堆栈、暂停驾驶，并通过 `MapView` 底部地图服务状态栏提示重试，不再需要点击 Cesium 面板关闭。
+- `MapView.vue` 的地图服务状态栏提供“重试地图”“复制日志”“诊断日志/收起日志”与关闭（非致命时）；诊断日志面板是状态栏内可展开的只读 textarea，会随新日志更新。“复制日志”优先调用 Clipboard API，失败时自动展开日志供手动选择复制，按钮短暂显示“已复制/复制失败”。地图初始化/渲染错误使用独立 `mapError` 状态，不会被随后到达的“地形加载中/完成/失败”等状态覆盖，只有用户关闭或重试才清除。
+- 新增 `src/core/diagnostics.ts`：只在当前页面内存中保留最近 160 条事件，记录应用启动、Cesium 地图初始化、Cesium World Terrain 开始/成功/失败（含耗时与拒绝原因）、地形瓦片错误（前 20 条）、Cesium 渲染循环中断（含错误堆栈）、window error/unhandledrejection、在线状态，以及地图相关 XHR/fetch 失败的 URL、HTTP 状态与耗时（前 30 条）。`src/main.ts` 在挂载 Vue 前调用 `installDiagnosticCapture()`；Cesium 1.127 的 Resource 在浏览器中优先使用 XMLHttpRequest，因此同时包装 XHR 和 fetch，只观察失败、不改变成功请求。
+- 网络日志只针对 `*.cesium.com` 与 ArcGIS Elevation 域名；输出前把 `access_token`/`token` 等查询参数、JWT 和 Bearer 值替换为 `***`。日志包包含 UA、视口、时区、在线状态和页面 URL（脱敏），便于用户把问题反馈给开发者。
+- 地形 provider 初始化超时由 12 秒调整为 30 秒；仍保持后台异步加载，失败降级椭球、可显式重试。`App.vue` 不再为地图错误额外弹顶部居中 toast，地图错误统一显示在底部状态栏。
+- 边界：诊断日志不落盘，刷新页面即丢失，也不写入 V1 存档；超过上限的旧事件和网络/瓦片错误会被丢弃。这些机制不修复 Cesium 渲染异常本身，只避免它用居中面板遮挡界面并保留可复制的排查信息。
 
 ## 5. GitHub Pages 构建与部署
 
@@ -1513,3 +1541,29 @@ D:/APPS/miniconda3/python.exe data/scripts/verify_outputs.py
 - 存档：旧设置没有 `railwayData` 字段时现在默认 3.0。旧存档（无 `railwayData` 或旧数据版本）在 3.0 下仍按既有规则拒绝，需要切到 0.1 demo 或 2.0 读取；3.0 存档也不能在旧版读取。没有新增自动迁移或同序号映射，避免把旧区段 ID 静默读成新几何。
 - 验证：`npm test` 35 文件、225 项通过（新增默认 3.0/车站数据集断言，更新标签与设置迁移断言）；`npm run build`（含 `verify:dist`）通过；8062（重启开发容器后）fresh headless Chromium：主界面默认 `railway.source=osm3`、车站数据集 `cnrail`（9,241 条），设置五项名称为“0.1 demo / 1.0 OSM增强 / 2.0 仅车站设施 / 2.0 (cnrail) / 3.0”，甘肃省加载 `osm3/geojson/620000-甘肃省.geojson`（11,006 区段），检查页默认 3.0 且选项名称同步，控制台无错误。
 - 范围：只改默认设置、标签和文档；正式数据、3.0 数据文件、拓扑、动力学、V1 存档结构与来源校验逻辑未改。提交位于 `cnrail-newline` 分支。
+
+
+### 2026-12-29 — 修复 3.0（cnrail 车站）点击站名无法打开车站始发界面
+
+- 用户反馈：采用 3.0 线路数据时，在始发界面点击地图上的车站名，无法进入原先的车站始发（选择始发线路与方向）界面。
+- 根因：三维车站实体 id 使用 `stationKey`：2.0/3.0 的 cnrail 车站主键是 `kid`（另有一批设施没有电报码），而 `App.armProvincePicking()` 收到点选结果后调用的是 `StationRepository.byCode()`，只按 `telecode` 回查。`kid` 与电报码不同，导致 2.0/3.0 下所有地图车站点选都查不到车站并静默返回，弹窗不出现；0.1 demo/1.0 OSM增强的 `stationKey` 恰好是电报码，所以旧数据仍正常。车站搜索列表直接传 `Station` 对象，不受影响。
+- 修复：`src/data/stations.ts` 新增 `StationRepository.byKey(key)`，按 `stationKey` 回查（cnrail 用 kid、旧版用电报码）；`App.vue` 的地图点选回调改用 `byKey`，`CesiumMap.setPicking` 的参数名同步为 `stationKey`。未改线路数据、地图绘制、拓扑、动力学、存档或车站数据集。
+- 验证：`tests/cnrail-data.test.ts` 新增“地图点选按车站主键回查”用例，覆盖 kid 回查、正式电报码回查与缺失键；`npm test` 35 文件、226 项通过；`npm run build`（含 `verify:dist`）通过。另用真实 3.0 数据对全国 8,916 个有坐标车站运行 `buildStationDeparture`：78 个站点在 1,500 m 内没有 code=6101 线路（多为尚未录入 OSM 的新站或城市轨道/设施站），其余均可生成线路快照；地图点选是本次修复的直接路径。
+
+### 2026-12-29 — 新增驾驶性能监测显示（开发者选项，默认关闭）
+
+- 用户要求：增加性能监测显示功能；在开发者选项中开启、默认关闭；开启后游戏内渲染界面右上角以灰白色小字显示标签页运行内存、游戏运行帧率、网络延迟、网络流量速度。
+- 设置：`GameSettings.performanceMonitor` 默认 `false`，开发者选项新增开关；`loadSettings` 对缺失或非布尔值回落关闭；`settingsVersion` 保持 2，V1 存档不变；该开关仅存 `localStorage`。
+- 实现：新增 `src/core/performance.ts`（内存读取、资源传输字节汇总和显示格式化）与 `PerformanceMonitor.vue`（rAF 帧率、每秒内存、5 秒同源 HEAD 延迟探测、Resource Timing 流量速度）；`APP_CONFIG.performanceMonitor` 集中采样/探测超时与查询参数。仅在驾驶页且开启时挂载于 `.drive-display` 右上角，关闭或离开驾驶即卸载并清理定时器、观察器、rAF 和探测请求。
+- 样式：灰白色 10 px/9 px 小字叠加三维画面，使用 `--performance-label` / `--performance-value` / `--performance-shadow` 主题令牌（深、浅主题同色）；无障碍标签“性能监测”；开启时状态横幅下移避免重叠。
+- 边界：内存为 Chromium `performance.memory.usedJSHeapSize`（JS 堆，并非整个标签页/进程的物理内存）；延迟为对当前页面服务器的同源 HEAD 往返；流量为下载方向 Resource Timing `transferSize`，不含上传/WebSocket，跨域无 `Timing-Allow-Origin` 时可能计为 0；不支持时显示“不可用”。
+- 验证：`npm test` 36 文件、236 项通过；`npm run build`（含 `verify:dist`）通过；8062 + headless Chromium 99 验证默认关闭、开关保存、驾驶右上角四行显示、延迟 422 ms → 15 ms、瓦片缩放后流量 0 → 998.5 KB/s、驾驶中关闭后立即移除，脚本监听的运行时/控制台错误为 0。headless SwiftShader 画面为黑屏、帧率低，仅验证行为，不代表真实 GPU 表现；真实移动端未验收。
+- 工作区：分支 `cnrail-newline`；本次改动未提交，保留此前未提交的 3.0 车站点选修复（AGENTS、App、stations、CesiumMap、cnrail 测试）及其他来源不明的工作区文件。
+
+### 2026-12-29 — 地图错误提示、地形超时与一键复制诊断日志
+
+- 用户反馈：地形数据似乎又无法正常加载；每次失败都跳出居中于页面的淡红色警告窗口，需要点击关闭；同时要求提供一键复制的日志用于排查。
+- 根因：地图错误此前有两条会打断页面的提示路径：Cesium Viewer 自带的居中淡红色渲染错误面板（`CesiumWidget.showErrorPanel`，由默认开启的 `showRenderLoopErrors` 控制，`scene.renderError` 触发）和 `App.onMapError` 触发的顶部居中错误 toast。普通地形 provider 加载超时只走底部状态栏，因此能弹出这两类提示说明还存在地图初始化/渲染层异常。开发机复测时 `api.cesium.com` endpoint 返回 200，Token 仍有效，ion 地形和瓦片可正常加载，未复现服务端永久故障；具体渲染异常需日志确认。
+- 改动：`Viewer` 增加 `showRenderLoopErrors: false`；`CesiumMap` 监听 `scene.renderError` 时记录错误堆栈，地形 provider 初始化超时改为 30 秒，记录 provider 成功/失败与耗时，并监听 terrain `errorEvent`。`MapView` 地图服务状态栏新增“复制日志”“诊断日志”按钮与内存日志面板；地图错误使用独立状态，不被后续地形加载状态覆盖。新增 `core/diagnostics.ts`：内存环形缓冲、脱敏、页面/浏览器环境、全局 error/unhandledrejection、Cesium 相关 XHR/fetch 失败 URL/状态/耗时、异常格式化与 Clipboard/execCommand 复制回退；`main.ts` 安装采集。`App.onMapError` 不再重复弹顶部 toast。
+- 验证：`npm test` 37 文件、240 项通过；`npm run build`（含 `verify:dist`）通过；8062 + headless Chromium 99：正常进入北京预览时地形成功日志存在且状态栏自动消失；拦截 ion 请求时状态栏保持“地形暂不可用”，诊断日志含 `HTTPS …/endpoint?access_token=***` 与 XHR 失败；人为让 WebGL `drawElements` 抛错后，状态栏显示渲染错误、诊断日志含完整堆栈，`.cesium-widget-errorPanel` 与重复 toast 均为 0。
+- 范围：未改正式数据、拓扑、动力学、高程采样算法、V1 存档结构或设置格式；诊断日志只在页面内存中，刷新即丢弃。

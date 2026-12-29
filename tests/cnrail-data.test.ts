@@ -99,6 +99,22 @@ describe('cnrail 2.0 数据版本', () => {
     expect(stationDisplayLabel({ name: '南京南', full_name: '' })).toBe('南京南站');
   });
 
+  it('地图点选按车站主键回查：cnrail kid 与正式电报码都能命中', async () => {
+    const formalStation = {
+      telecode: 'ABC', name: '正式站', full_name: '正式站', province: '江苏省', city: '南京市',
+      city_raw: '南京市', address: null, lon: 118, lat: 32, longitude: 118, latitude: 32,
+    } as Station;
+    const repository = new StationRepository(async <T>() => ({
+      type: 'station_dataset', stations: [station, formalStation], pending_stations: [],
+    }) as T, 'cnrail');
+    await repository.load();
+    expect(repository.byKey('kid-1')?.name).toBe('测试南');
+    expect(repository.byKey('ABC')?.name).toBe('正式站');
+    expect(repository.byKey('missing')).toBeUndefined();
+    // 不带 kid 的旧版数据仍按电报码作为 stationKey。
+    expect(stationKey(formalStation)).toBe('ABC');
+  });
+
   it('cnrail 车站数据集读取独立路径', async () => {
     const calls: string[] = [];
     const repository = new StationRepository(async <T>(path: string) => {
